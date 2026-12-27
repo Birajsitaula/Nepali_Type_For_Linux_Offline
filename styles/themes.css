@@ -33,22 +33,22 @@
 
 /* 1. Serika Dark (Default Monkeytype Signature) */
 [data-theme="serika-dark"] {
-  --bg-color: #323437;
-  --bg-elevated: #2c2e31;
-  --bg-panel: #27292c;
-  --bg-key: #2c2e31;
-  --bg-key-hover: #393c40;
+  --bg-color: #0b101a;
+  --bg-elevated: #131c2a;
+  --bg-panel: #0e1623;
+  --bg-key: #202e40;
+  --bg-key-hover: #344459;
   --border-subtle: rgba(255, 255, 255, 0.08);
-  --main-color: #e2b714;
-  --main-soft: rgba(226, 183, 20, 0.14);
-  --caret-color: #e2b714;
-  --sub-color: #646669;
-  --sub-alt-color: #93969b;
-  --text-color: #d1d0c5;
-  --text-bright: #f2f1e8;
-  --correct-color: #d1d0c5;
-  --error-color: #ca4754;
-  --error-extra-color: #7e2a33;
+  --main-color: #54e1c3;
+  --main-soft: rgba(84, 225, 195, 0.14);
+  --caret-color: #54e1c3;
+  --sub-color: #9eafc6;
+  --sub-alt-color: #b2c1d6;
+  --text-color: #e5edf9;
+  --text-bright: #f5f9ff;
+  --correct-color: #54e1c3;
+  --error-color: #ff778b;
+  --error-extra-color: #ff98a6;
   --success-color: #4ade80;
   --warn-color: #f59e0b;
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.52);

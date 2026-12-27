@@ -158,3 +158,21 @@ test('StorageManager persists, tracks weak keys/PBs, and exports/imports JSON ba
   const badImport = storage2.importBackup('{bad');
   assert.equal(badImport.ok, false);
 });
+
+test('mock test starts on input, cycles passages and stops at five minutes even after a delayed tick', () => {
+  for (const language of ['english', 'preeti', 'unicodeTrad', 'unicodeRoman']) {
+    const session = new TypingSession({ language, mode: 'mock', timeLimit: 15 });
+    assert.equal(session.getRemainingSeconds(), 300);
+    assert.equal(session.finishIfExpired(), false);
+    const passage = [...session.sourceWords];
+    assert.ok(passage.length > 100);
+    session.currentWordIndex = passage.length - 2;
+    session.ensureTimeBuffer();
+    assert.deepEqual(session.sourceWords.slice(passage.length), passage);
+    session.inputChar('a', 1000);
+    assert.equal(session.finishIfExpired(300999), false);
+    assert.equal(session.finishIfExpired(305000), true);
+    assert.equal(session.getElapsedMs(), 300000);
+    assert.equal(session.finishIfExpired(306000), false);
+  }
+});

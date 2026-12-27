@@ -28,6 +28,7 @@ class TypesalaApp {
     this.lastRecordedSecond = 0;
     this.zenIdleTimer = null;
     this.lastMousePos = { x: -1, y: -1 };
+    this.lastBridgeStateSig = '';
     this.lastPracticeWords = null;
     this.bridgeCycleAlternating = false;
 
@@ -152,11 +153,12 @@ class TypesalaApp {
   renderModeBar() {
     const s = this.storage.getSettings();
     const modes = [
-      { id: 'time', label: 'time' },
-      { id: 'words', label: 'words' },
-      { id: 'lessons', label: 'lessons' },
-      { id: 'bridge', label: 'preeti ↔ unicode' },
-      { id: 'custom', label: 'custom' }
+      { id: 'time', label: 'Timed practice' },
+      { id: 'mock', label: 'Mock test' },
+      { id: 'words', label: 'Words' },
+      { id: 'lessons', label: 'Lessons' },
+      { id: 'bridge', label: 'Bridge' },
+      { id: 'custom', label: 'Custom' }
     ];
 
     let subOptionsHtml = '';
@@ -164,6 +166,8 @@ class TypesalaApp {
       subOptionsHtml = TIME_OPTIONS.map(
         (t) => `<button type="button" class="mode-btn${s.timeLimit === t.value ? ' active' : ''}" data-time="${t.value}">${t.label}</button>`
       ).join('');
+    } else if (s.mode === 'mock') {
+      subOptionsHtml = '<strong>5 min</strong>';
     } else if (s.mode === 'words') {
       subOptionsHtml = WORD_COUNT_OPTIONS.map(
         (w) => `<button type="button" class="mode-btn${s.wordCount === w ? ' active' : ''}" data-words="${w}">${w}</button>`
@@ -186,13 +190,11 @@ class TypesalaApp {
 
     this.dom.modeBar.innerHTML = `
       <div class="mode-group" role="group" aria-label="Typing layout">
-        ${LANGUAGES.map((l) => `<button type="button" class="mode-btn${s.language === l.id ? ' active' : ''}" data-lang="${l.id}">${escapeHtml(l.label)}</button>`).join('')}
+        ${LANGUAGES.map((l) => `<button type="button" class="mode-btn${s.language === l.id ? ' active' : ''}" data-lang="${l.id}">${escapeHtml(l.label.replace(' (Remington)', '').replace(/[()]/g, ''))}</button>`).join('')}
       </div>
-      <div class="mode-sep"></div>
       <div class="mode-group" role="group" aria-label="Test mode">
         ${modes.map((m) => `<button type="button" class="mode-btn${s.mode === m.id ? ' active' : ''}" data-mode="${m.id}">${escapeHtml(m.label)}</button>`).join('')}
       </div>
-      <div class="mode-sep"></div>
       <div class="mode-group" role="group" aria-label="Sub-mode options">
         ${subOptionsHtml}
       </div>
@@ -205,23 +207,25 @@ class TypesalaApp {
           { id: '200', label: 'English 200' },
           { id: '1000', label: 'English 1000' },
           { id: 'loksewa', label: 'Lok Sewa IT / Office' },
-          { id: 'passage', label: 'Official Passages' }
+          { id: 'passage', label: 'Office passages' }
         ];
         this.dom.subBar.innerHTML = `
-          <span>Vocabulary:</span>
+          <span>Practice set</span>
           ${opts.map((o) => `<button type="button" class="mode-btn${s.englishVariant === o.id ? ' active' : ''}" data-en-var="${o.id}">${o.label}</button>`).join('')}
         `;
       } else {
         const opts = [
           { id: 'common', label: 'Common Nepali' },
           { id: 'loksewa', label: 'Lok Sewa IT / Admin' },
-          { id: 'passages', label: 'Constitution & Office Passages' }
+          { id: 'passages', label: 'Office passages' }
         ];
         this.dom.subBar.innerHTML = `
-          <span>Corpus:</span>
+          <span>Practice set</span>
           ${opts.map((o) => `<button type="button" class="mode-btn${s.nepaliVariant === o.id ? ' active' : ''}" data-ne-var="${o.id}">${o.label}</button>`).join('')}
         `;
       }
+    } else if (s.mode === 'mock') {
+      this.dom.subBar.textContent = 'Office passages · Key hints off · Start typing to begin';
     } else if (s.mode === 'lessons') {
       const lesson = GUIDED_LESSONS.find((l) => l.id === s.lessonId) || GUIDED_LESSONS[0];
       this.dom.subBar.innerHTML = `<span>${escapeHtml(lesson.nepaliTitle)} • ${escapeHtml(lesson.description)}</span>`;
@@ -234,13 +238,15 @@ class TypesalaApp {
     // Wire mode bar events
     this.dom.modeBar.querySelectorAll('[data-lang]').forEach((b) => {
       b.addEventListener('click', () => {
-        this.lastPracticeWords = null;
+        this.lastBridgeStateSig = '';
+    this.lastPracticeWords = null;
         this.updateSetting({ language: b.dataset.lang }, true);
       });
     });
     this.dom.modeBar.querySelectorAll('[data-mode]').forEach((b) => {
       b.addEventListener('click', () => {
-        this.lastPracticeWords = null;
+        this.lastBridgeStateSig = '';
+    this.lastPracticeWords = null;
         const m = b.dataset.mode;
         if (m === 'custom' && !this.storage.getSettings().customText) {
           this.updateSetting({ mode: 'custom' }, true);
@@ -258,11 +264,17 @@ class TypesalaApp {
     });
     const lessonSel = this.dom.modeBar.querySelector('#lessonSelect');
     if (lessonSel) {
-      lessonSel.addEventListener('change', () => this.updateSetting({ lessonId: lessonSel.value }, true));
+      lessonSel.addEventListener('change', () => {
+        lessonSel.blur();
+        this.updateSetting({ lessonId: lessonSel.value }, true);
+      });
     }
     const bridgeSel = this.dom.modeBar.querySelector('#bridgeSelect');
     if (bridgeSel) {
-      bridgeSel.addEventListener('change', () => this.updateSetting({ bridgeId: bridgeSel.value }, true));
+      bridgeSel.addEventListener('change', () => {
+        bridgeSel.blur();
+        this.updateSetting({ bridgeId: bridgeSel.value }, true);
+      });
     }
     const editCustom = this.dom.modeBar.querySelector('#editCustomBtn');
     if (editCustom) {
@@ -288,9 +300,13 @@ class TypesalaApp {
       ...s,
       ...opts
     };
+    if (opts.practiceWords || opts.exactMeta?.isPracticeMissed) {
+      sessionConfig.mode = 'drill';
+    }
 
     if (!opts.practiceWords && !opts.exactWords) {
-      this.lastPracticeWords = null;
+      this.lastBridgeStateSig = '';
+    this.lastPracticeWords = null;
     }
 
     this.session = new TypingSession(sessionConfig);
@@ -299,11 +315,12 @@ class TypesalaApp {
     this.dom.typingSection.classList.remove('hidden');
     this.keyboard.setVisible(Boolean(s.showKeyboard));
 
-    this.refreshCanvasAndKeyboard(true);
+    this.lastBridgeStateSig = '';
+    this.refreshCanvasAndKeyboard(true, true);
     this.focusTypingStage();
   }
 
-  refreshCanvasAndKeyboard(rebuildLayout = false) {
+  refreshCanvasAndKeyboard(rebuildLayout = false, fullRender = true, touchedWords = null) {
     if (!this.session) return;
     const s = this.storage.getSettings();
     const usePreetiTtf = this.shouldUsePreetiTtf();
@@ -319,30 +336,46 @@ class TypesalaApp {
       this.keyboard.renderLayout(this.session.activeLanguage, s.swapTradHalant);
     }
 
-    this.canvas.renderWords(this.session, {
+    const mock = this.session.config.mode === 'mock';
+    const renderOpts = {
       caretStyle: s.caretStyle,
       usePreetiTtf,
-      showPreetiHint: s.showPreetiHint,
+      showPreetiHint: !mock && s.showPreetiHint,
       showLivePreview: s.showLivePreview
-    });
-    this.canvas.updateLiveHud(this.session);
+    };
+
+    if (fullRender) {
+      this.canvas.renderWords(this.session, renderOpts);
+      this.canvas.updateLiveHud(this.session);
+    } else {
+      this.canvas.syncWordChanges(this.session, touchedWords || [this.session.currentWordIndex], renderOpts);
+      this.canvas.updateCounterOnly(this.session);
+    }
+
     this.renderBridgePanel();
-    this.keyboard.highlightTarget(this.session.getNextKeyboardTarget());
+    this.keyboard.highlightTarget(mock ? null : this.session.getNextKeyboardTarget());
   }
 
   renderBridgePanel() {
     const s = this.storage.getSettings();
     if (this.session.config.mode !== 'bridge') {
-      this.dom.bridgePanel.classList.add('hidden');
+      if (this.lastBridgeStateSig !== 'hidden') {
+        this.dom.bridgePanel.classList.add('hidden');
+        this.lastBridgeStateSig = 'hidden';
+      }
       return;
     }
-    this.dom.bridgePanel.classList.remove('hidden');
-    const drill = this.session.meta?.drill || BRIDGE_DRILLS[0];
     const word = this.session.getCurrentWord();
     const uni = word ? word.displayUnicode : '';
+    const activeLayout = this.session.activeLanguage;
+    const sig = `${this.session.config.bridgeId}|${this.session.currentWordIndex}|${activeLayout}|${this.bridgeCycleAlternating}|${s.swapTradHalant}`;
+    if (this.lastBridgeStateSig === sig) return;
+    this.lastBridgeStateSig = sig;
+
+    this.dom.bridgePanel.classList.remove('hidden');
+    const drill = this.session.meta?.drill || BRIDGE_DRILLS[0];
     const preetiKeys = uni ? unicodeToPreeti(uni) : '';
     const tradKeys = uni ? unicodeToTradKeys(uni, s.swapTradHalant) : '';
-    const activeLayout = this.session.activeLanguage;
 
     this.dom.bridgePanel.innerHTML = `
       <div class="bridge-top">
@@ -396,20 +429,16 @@ class TypesalaApp {
         return;
       }
       const now = Date.now();
+      if (this.session.finishIfExpired(now)) {
+        this.completeSession();
+        return;
+      }
       const elapsedSec = Math.floor(this.session.getElapsedMs(now) / 1000);
       if (elapsedSec > this.lastRecordedSecond) {
         this.lastRecordedSecond = elapsedSec;
         this.session.recordSecondSample(elapsedSec, now);
       }
 
-      if (this.session.config.mode === 'time') {
-        const rem = this.session.getRemainingSeconds(now);
-        if (rem <= 0) {
-          this.session.finish(now);
-          this.completeSession();
-          return;
-        }
-      }
       this.canvas.updateLiveHud(this.session);
     }, 200);
   }
@@ -443,7 +472,7 @@ class TypesalaApp {
     const metrics = this.session.computeMetrics();
 
     const subKey =
-      this.session.config.mode === 'time' ? String(this.session.config.timeLimit)
+      this.session.isTimed ? String(this.session.config.timeLimit)
       : this.session.config.mode === 'words' ? String(this.session.config.wordCount)
       : this.session.config.mode === 'lessons' ? this.session.config.lessonId
       : this.session.config.mode === 'bridge' ? this.session.config.bridgeId
@@ -505,6 +534,10 @@ class TypesalaApp {
         active: s.language === l.id,
         run: () => this.updateSetting({ language: l.id }, true)
       })),
+      {
+        group: 'Time', label: 'Lok Sewa mock test · 5 min', keywords: 'exam mock',
+        active: s.mode === 'mock', run: () => this.updateSetting({ mode: 'mock' }, true)
+      },
       ...TIME_OPTIONS.map((t) => ({
         group: 'Time',
         label: `Time Test → ${t.label}`,
@@ -696,12 +729,15 @@ class TypesalaApp {
   }
 
   focusTypingStage() {
-    if (this.dom.hiddenInput) {
-      this.dom.hiddenInput.focus({ preventScroll: true });
+    if (this.dom.typingBox) {
+      this.dom.typingBox.focus({ preventScroll: true });
     }
   }
 
   bindEvents() {
+    // Pre-warm audio context on first interaction so first keystroke never stalls
+    document.addEventListener('pointerdown', () => soundEngine.warmUp(), { once: true, passive: true });
+
     // Global shortcuts & typing capture
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -759,6 +795,13 @@ class TypesalaApp {
         return;
       }
 
+      // A throttled interval may not have fired yet when the tab regains focus.
+      if (this.session.finishIfExpired()) {
+        e.preventDefault();
+        this.completeSession();
+        return;
+      }
+
       // Ignore pure modifier keys
       if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'NumLock'].includes(e.key)) {
         return;
@@ -766,17 +809,19 @@ class TypesalaApp {
 
       if (e.key === 'Backspace') {
         e.preventDefault();
+        const prevIdx = this.session.currentWordIndex;
         const changed = e.ctrlKey ? this.session.deleteWord() : this.session.backspace();
         if (changed) {
           soundEngine.playKey('backspace');
           this.enterZenMode();
-          this.refreshCanvasAndKeyboard();
+          this.refreshCanvasAndKeyboard(false, false, [prevIdx, this.session.currentWordIndex]);
         }
         return;
       }
 
       if (e.key === ' ') {
         e.preventDefault();
+        const prevIdx = this.session.currentWordIndex;
         const res = this.session.commitSpace(Date.now());
         if (res.advanced) {
           soundEngine.playKey('space');
@@ -784,7 +829,8 @@ class TypesalaApp {
           if (res.finished) {
             this.completeSession();
           } else {
-            this.refreshCanvasAndKeyboard();
+            this.refreshCanvasAndKeyboard(false, false, [prevIdx, this.session.currentWordIndex]);
+            this.canvas.updateLiveHud(this.session);
           }
         }
         return;
@@ -818,7 +864,7 @@ class TypesalaApp {
         if (result.finished) {
           this.completeSession();
         } else {
-          this.refreshCanvasAndKeyboard();
+          this.refreshCanvasAndKeyboard(false, false, [this.session.currentWordIndex]);
         }
       }
     });
@@ -849,6 +895,7 @@ class TypesalaApp {
     this.dom.toggleKbdBtn.addEventListener('click', () => {
       const s = this.storage.getSettings();
       this.updateSetting({ showKeyboard: !s.showKeyboard });
+      this.focusTypingStage();
     });
 
     this.dom.keymapBtn.addEventListener('click', () => {

@@ -13,8 +13,8 @@ export const DEFAULT_SETTINGS = {
   lessonId: 'home-row',
   bridgeId: 'bridge-short-i',
   bridgeLayout: 'preeti',
-  englishVariant: '200',
-  nepaliVariant: 'common',
+  englishVariant: 'loksewa',
+  nepaliVariant: 'loksewa',
   caretStyle: 'line',      // 'line' | 'block' | 'underline'
   fontSize: 'md',          // 'sm' | 'md' | 'lg' | 'xl'
   soundProfile: 'thock',   // 'thock' | 'click' | 'typewriter' | 'off'

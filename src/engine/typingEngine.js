@@ -27,7 +27,7 @@ export const TIME_OPTIONS = [
   { value: 15, label: '15s' },
   { value: 30, label: '30s' },
   { value: 60, label: '60s' },
-  { value: 300, label: '300s (5m Lok Sewa)' }
+  { value: 300, label: '5 min' }
 ];
 
 export const WORD_COUNT_OPTIONS = [10, 25, 50, 100];
@@ -96,6 +96,16 @@ export function generateWordList(config) {
     return {
       words: pickRandomWords(practiceWords, count),
       meta: { title: 'Missed Words Drill', isPracticeMissed: true }
+    };
+  }
+
+  if (mode === 'mock') {
+    const passages = language === 'english' ? ENGLISH_PASSAGES : NEPALI_PASSAGES;
+    const first = Math.floor(Math.random() * passages.length);
+    const ordered = [...passages.slice(first), ...passages.slice(0, first)];
+    return {
+      words: ordered.flatMap(p => p.text.trim().split(/\s+/)),
+      meta: { title: 'Lok Sewa mock test' }
     };
   }
 
@@ -187,7 +197,7 @@ export function evaluateLokSewaBenchmark(language, netWpm, accuracy) {
   if (netWpm >= eliteWpm && accuracy >= 92) {
     return {
       tier: 'distinction',
-      label: 'Lok Sewa Top Merit',
+      label: 'Excellent performance',
       targetSummary: isEnglish ? 'Target: 30–40+ WPM @ 85–90%+' : 'Target: 20–25+ WPM @ 85–90%+',
       passed: true
     };
@@ -195,7 +205,7 @@ export function evaluateLokSewaBenchmark(language, netWpm, accuracy) {
   if (netWpm >= strongWpm && accuracy >= 88) {
     return {
       tier: 'strong',
-      label: 'Lok Sewa Exam Ready',
+      label: 'Strong performance',
       targetSummary: isEnglish ? 'Target: 30–40+ WPM @ 85–90%+' : 'Target: 20–25+ WPM @ 85–90%+',
       passed: true
     };
@@ -203,7 +213,7 @@ export function evaluateLokSewaBenchmark(language, netWpm, accuracy) {
   if (netWpm >= minWpm && accuracy >= 85) {
     return {
       tier: 'pass',
-      label: 'Lok Sewa Pass Standard',
+      label: 'Practice goal reached',
       targetSummary: isEnglish ? 'Target: 30–40+ WPM @ 85–90%+' : 'Target: 20–25+ WPM @ 85–90%+',
       passed: true
     };
@@ -242,6 +252,9 @@ export class TypingSession {
       ...config
     };
 
+    if (this.config.mode === 'mock') this.config.timeLimit = 300;
+    this.isTimed = ['time', 'mock'].includes(this.config.mode);
+
     // In bridge mode, the active keymap is `bridgeLayout` ('preeti' | 'unicodeTrad')
     this.activeLanguage =
       this.config.mode === 'bridge'
@@ -256,6 +269,10 @@ export class TypingSession {
     this.sourceWords = [...generated.words];
     this.words = generated.words.map((w) => createWordEntry(w, this.activeLanguage));
 
+    // Cycle the same passage order if a fast typist exhausts the set.
+    this.passageCycle = this.config.mode === 'mock' || (this.isTimed &&
+      (this.activeLanguage === 'english' ? this.config.englishVariant === 'passage' : this.config.nepaliVariant === 'passages'))
+      ? [...this.sourceWords] : null;
     this.currentWordIndex = 0;
     this.romanComposer = new RomanizedComposer();
 
@@ -284,20 +301,26 @@ export class TypingSession {
   }
 
   getRemainingSeconds(nowMs = Date.now()) {
-    if (this.config.mode !== 'time') return null;
+    if (!this.isTimed) return null;
     if (!this.startTimeMs) return this.config.timeLimit;
     const elapsedSec = Math.floor((nowMs - this.startTimeMs) / 1000);
     return Math.max(0, this.config.timeLimit - elapsedSec);
   }
 
+  finishIfExpired(nowMs = Date.now()) {
+    if (this.status !== 'running' || this.getRemainingSeconds(nowMs) !== 0) return false;
+    this.finish(this.startTimeMs + this.config.timeLimit * 1000);
+    return true;
+  }
+
   ensureTimeBuffer() {
-    if (this.config.mode !== 'time') return;
+    if (!this.isTimed) return;
     if (this.currentWordIndex > this.words.length - 45) {
       const prev = this.words[this.words.length - 1]?.displayUnicode || '';
       const pool = this.activeLanguage === 'english'
         ? getEnglishWordPool(this.config.englishVariant === 'passage' ? '200' : this.config.englishVariant)
         : (this.config.nepaliVariant === 'loksewa' ? NEPALI_LOKSEWA_TERMS : NEPALI_COMMON_WORDS);
-      const more = pickRandomWords(pool, 60, prev);
+      const more = this.passageCycle || pickRandomWords(pool, 60, prev);
       for (const w of more) {
         this.sourceWords.push(w);
         this.words.push(createWordEntry(w, this.activeLanguage));
@@ -409,7 +432,7 @@ export class TypingSession {
 
     // Auto-finish on last word when fully and accurately typed (Monkeytype behavior for finite tests)
     const isLastWord = this.currentWordIndex === this.words.length - 1;
-    if (this.config.mode !== 'time' && isLastWord && word.isCorrect) {
+    if (!this.isTimed && isLastWord && word.isCorrect) {
       word.completed = true;
       this.finish(nowMs);
       return { changed: true, isHit, isComposing, finished: true };

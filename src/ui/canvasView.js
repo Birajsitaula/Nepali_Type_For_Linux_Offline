@@ -1,5 +1,5 @@
-// 3-line rolling typing canvas renderer, smooth caret positioning,
-// Devanagari Akshara-level coloring, and live composition/keystroke helper strip.
+// 3-line rolling typing canvas renderer with O(1) incremental per-word DOM updates,
+// cached layout metrics, smooth caret positioning, and live helper strip.
 
 import { preetiToUnicode } from '../keymaps/preeti.js';
 import { unicodeToTradKeys } from '../keymaps/unicodeTrad.js';
@@ -18,64 +18,130 @@ export class CanvasView {
     this.helperStrip = elements.helperStrip;
     this.helperContent = elements.helperContent;
     this.bridgePanel = elements.bridgePanel;
-    this.lineOffsetPx = 0;
+
+    this.wordEls = [];
+    this.lineOffsetPx = -1;
+    this.cachedLineHeight = 46;
+    this.lastFontSize = null;
+    this.lastCaretStyle = null;
+    this.lastHelperWordIdx = -1;
+    this.helperNodes = null;
+  }
+
+  measureLineHeight() {
+    const val = parseFloat(getComputedStyle(this.typingBox).getPropertyValue('--type-lh'));
+    if (val > 0) this.cachedLineHeight = val;
+    return this.cachedLineHeight;
   }
 
   applyPreferences({ fontSize, caretStyle, activeLanguage, usePreetiTtf }) {
-    this.typingBox.className = `typing-box font-${fontSize || 'md'}`;
-    this.caret.className = `caret style-${caretStyle || 'line'}`;
+    const nextSize = fontSize || 'md';
+    if (this.lastFontSize !== nextSize) {
+      this.typingBox.className = `typing-box font-${nextSize}`;
+      this.lastFontSize = nextSize;
+      this.measureLineHeight();
+    }
+
+    const nextCaret = caretStyle || 'line';
+    if (this.lastCaretStyle !== nextCaret) {
+      const isIdle = this.caret.classList.contains('idle');
+      const isHidden = this.caret.classList.contains('hidden');
+      this.caret.className = `caret style-${nextCaret}${isIdle ? ' idle' : ''}${isHidden ? ' hidden' : ''}`;
+      this.lastCaretStyle = nextCaret;
+    }
 
     const isNepali = activeLanguage !== 'english';
     this.inner.classList.toggle('lang-nepali', isNepali);
     this.inner.classList.toggle('lang-preeti-ttf', activeLanguage === 'preeti' && Boolean(usePreetiTtf));
   }
 
+  // Full word list build (called once on session start / font-mode change)
   renderWords(session, opts = {}) {
-    const { usePreetiTtf = false } = opts;
-    const isPreetiTtf = session.activeLanguage === 'preeti' && usePreetiTtf;
     const frag = document.createDocumentFragment();
+    this.wordEls = [];
+    this.lineOffsetPx = -1;
+    this.lastHelperWordIdx = -1;
 
     session.words.forEach((word, wIdx) => {
       const wordEl = document.createElement('div');
       wordEl.className = 'word';
       wordEl.dataset.wordIndex = String(wIdx);
-      if (word.completed && !word.isCorrect) {
-        wordEl.classList.add('error-word');
-      }
-
-      if (session.activeLanguage === 'english' || isPreetiTtf) {
-        this.renderLinearWord(wordEl, word, wIdx === session.currentWordIndex);
-      } else if (session.activeLanguage === 'preeti') {
-        this.renderAksharaPreetiWord(wordEl, word, wIdx === session.currentWordIndex);
-      } else {
-        this.renderAksharaUnicodeWord(wordEl, word, session, wIdx === session.currentWordIndex);
-      }
-
+      this.populateWordElement(wordEl, word, session, wIdx === session.currentWordIndex, opts);
+      this.wordEls.push(wordEl);
       frag.appendChild(wordEl);
     });
 
     this.inner.replaceChildren(frag);
+    this.measureLineHeight();
     this.updateScrollAndCaret(session, opts);
     this.renderHelperStrip(session, opts);
   }
 
-  renderLinearWord(wordEl, word, isCurrent) {
+  // Incremental O(1) update: only updates changed word(s) + appends any buffered time-mode words
+  syncWordChanges(session, indicesToUpdate, opts = {}) {
+    if (session.words.length > this.wordEls.length) {
+      const frag = document.createDocumentFragment();
+      for (let wIdx = this.wordEls.length; wIdx < session.words.length; wIdx += 1) {
+        const wordEl = document.createElement('div');
+        wordEl.className = 'word';
+        wordEl.dataset.wordIndex = String(wIdx);
+        this.populateWordElement(wordEl, session.words[wIdx], session, wIdx === session.currentWordIndex, opts);
+        this.wordEls.push(wordEl);
+        frag.appendChild(wordEl);
+      }
+      this.inner.appendChild(frag);
+    }
+
+    const seen = new Set();
+    for (const wIdx of indicesToUpdate) {
+      if (wIdx == null || wIdx < 0 || wIdx >= this.wordEls.length || seen.has(wIdx)) continue;
+      seen.add(wIdx);
+      const wordEl = this.wordEls[wIdx];
+      const word = session.words[wIdx];
+      this.populateWordElement(wordEl, word, session, wIdx === session.currentWordIndex, opts);
+    }
+
+    this.updateScrollAndCaret(session, opts);
+    this.renderHelperStrip(session, opts);
+  }
+
+  populateWordElement(wordEl, word, session, isCurrent, opts = {}) {
+    const isPreetiTtf = session.activeLanguage === 'preeti' && Boolean(opts.usePreetiTtf);
+    wordEl.classList.toggle('error-word', Boolean(word.completed && !word.isCorrect));
+
+    const frag = document.createDocumentFragment();
+    if (session.activeLanguage === 'english' || isPreetiTtf) {
+      this.fillLinearWord(frag, word, isCurrent);
+    } else if (session.activeLanguage === 'preeti') {
+      this.fillAksharaPreetiWord(frag, word, isCurrent);
+    } else {
+      this.fillAksharaUnicodeWord(frag, word, session, isCurrent);
+    }
+    wordEl.replaceChildren(frag);
+  }
+
+  fillLinearWord(frag, word, isCurrent) {
     const tArr = Array.from(word.target);
     const uArr = Array.from(word.typed);
+    let firstSpan = null;
 
     tArr.forEach((ch, idx) => {
       const span = document.createElement('span');
       span.className = 'unit';
       span.textContent = ch;
+      if (!firstSpan) firstSpan = span;
+
       if (idx < uArr.length) {
         span.classList.add(uArr[idx] === ch ? 'correct' : 'incorrect');
-        if (idx === uArr.length - 1 && isCurrent) span.dataset.caretAnchor = 'after';
+        if (idx === uArr.length - 1 && isCurrent && uArr.length <= tArr.length) {
+          span.dataset.caretAnchor = 'after';
+        }
       } else if (idx === uArr.length && isCurrent) {
         span.dataset.caretAnchor = 'before';
       } else if (word.completed && idx >= uArr.length) {
         span.classList.add('missed');
       }
-      wordEl.appendChild(span);
+      frag.appendChild(span);
     });
 
     if (uArr.length > tArr.length) {
@@ -84,24 +150,26 @@ export class CanvasView {
         extra.className = 'unit extra';
         extra.textContent = uArr[i];
         if (isCurrent && i === uArr.length - 1) extra.dataset.caretAnchor = 'after';
-        wordEl.appendChild(extra);
+        frag.appendChild(extra);
       }
     }
 
-    if (isCurrent && uArr.length === 0 && wordEl.firstChild) {
-      wordEl.firstChild.dataset.caretAnchor = 'before';
+    if (isCurrent && uArr.length === 0 && firstSpan) {
+      firstSpan.dataset.caretAnchor = 'before';
     }
   }
 
-  renderAksharaPreetiWord(wordEl, word, isCurrent) {
+  fillAksharaPreetiWord(frag, word, isCurrent) {
     const typed = word.typed || '';
     const segments = word.segments;
     let caretPlaced = false;
+    let firstSpan = null;
 
     segments.forEach((seg, sIdx) => {
       const span = document.createElement('span');
       span.className = 'unit';
       span.textContent = seg.unicode;
+      if (!firstSpan) firstSpan = span;
 
       if (typed.length >= seg.end) {
         const slice = typed.slice(seg.start, seg.end);
@@ -127,7 +195,7 @@ export class CanvasView {
         }
       }
 
-      wordEl.appendChild(span);
+      frag.appendChild(span);
     });
 
     if (typed.length > word.target.length) {
@@ -136,18 +204,19 @@ export class CanvasView {
       extraSpan.className = 'unit extra';
       extraSpan.textContent = preetiToUnicode(extraRaw) || extraRaw;
       if (isCurrent) extraSpan.dataset.caretAnchor = 'after';
-      wordEl.appendChild(extraSpan);
+      frag.appendChild(extraSpan);
     }
 
-    if (isCurrent && !caretPlaced && wordEl.firstChild) {
-      wordEl.firstChild.dataset.caretAnchor = 'before';
+    if (isCurrent && !caretPlaced && firstSpan) {
+      firstSpan.dataset.caretAnchor = 'before';
     }
   }
 
-  renderAksharaUnicodeWord(wordEl, word, session, isCurrent) {
+  fillAksharaUnicodeWord(frag, word, session, isCurrent) {
     const typed = word.typed || '';
     const segments = word.segments;
     let caretPlaced = false;
+    let firstSpan = null;
     const isComposingRoman =
       isCurrent &&
       session.activeLanguage === 'unicodeRoman' &&
@@ -157,6 +226,7 @@ export class CanvasView {
       const span = document.createElement('span');
       span.className = 'unit';
       span.textContent = seg.unicode;
+      if (!firstSpan) firstSpan = span;
 
       if (typed.length >= seg.end) {
         const slice = typed.slice(seg.start, seg.end);
@@ -192,7 +262,7 @@ export class CanvasView {
         }
       }
 
-      wordEl.appendChild(span);
+      frag.appendChild(span);
     });
 
     if (typed.length > word.target.length && !isComposingRoman) {
@@ -200,27 +270,29 @@ export class CanvasView {
       extraSpan.className = 'unit extra';
       extraSpan.textContent = typed.slice(word.target.length);
       if (isCurrent) extraSpan.dataset.caretAnchor = 'after';
-      wordEl.appendChild(extraSpan);
+      frag.appendChild(extraSpan);
     }
 
-    if (isCurrent && !caretPlaced && wordEl.firstChild) {
-      wordEl.firstChild.dataset.caretAnchor = 'before';
+    if (isCurrent && !caretPlaced && firstSpan) {
+      firstSpan.dataset.caretAnchor = 'before';
     }
   }
 
   updateScrollAndCaret(session, opts = {}) {
-    const activeWordEl = this.inner.querySelector(`.word[data-word-index="${session.currentWordIndex}"]`);
+    const activeWordEl = this.wordEls[session.currentWordIndex];
     if (!activeWordEl) return;
 
-    const lineHeight = parseFloat(getComputedStyle(this.typingBox).getPropertyValue('--type-lh')) || 46;
+    const lineHeight = this.cachedLineHeight || 46;
     const wordTop = activeWordEl.offsetTop;
     const currentLine = Math.round(wordTop / lineHeight);
     const targetScrollLines = Math.max(0, currentLine - 1);
     const offset = targetScrollLines * lineHeight;
-    this.lineOffsetPx = offset;
-    this.inner.style.transform = `translateY(-${offset}px)`;
 
-    // Position caret accurately against anchored unit
+    if (offset !== this.lineOffsetPx) {
+      this.lineOffsetPx = offset;
+      this.inner.style.transform = `translateY(-${offset}px)`;
+    }
+
     const anchor =
       activeWordEl.querySelector('[data-caret-anchor]') ||
       activeWordEl.firstElementChild ||
@@ -240,7 +312,7 @@ export class CanvasView {
       x += Math.min(unitWidth * 0.45, 10);
     }
 
-    const y = activeWordEl.offsetTop - offset + Math.max(4, (lineHeight - unitHeight) / 2);
+    const y = wordTop - offset + Math.max(4, (lineHeight - unitHeight) / 2);
 
     this.caret.classList.remove('hidden');
     this.caret.classList.toggle('idle', session.status === 'idle');
@@ -248,29 +320,57 @@ export class CanvasView {
     if (caretStyle === 'block') {
       this.caret.style.width = `${Math.max(12, anchorMode === 'after' ? 12 : unitWidth)}px`;
       this.caret.style.height = `${Math.max(24, unitHeight)}px`;
-      this.caret.style.transform = `translate(${x}px, ${y}px)`;
+      this.caret.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     } else if (caretStyle === 'underline') {
       this.caret.style.width = `${Math.max(12, anchorMode === 'after' ? 12 : unitWidth)}px`;
-      this.caret.style.transform = `translate(${x}px, ${y + unitHeight - 2}px)`;
+      this.caret.style.transform = `translate3d(${x}px, ${y + unitHeight - 2}px, 0)`;
     } else {
       this.caret.style.width = '2.5px';
       this.caret.style.height = `${Math.max(22, unitHeight)}px`;
-      this.caret.style.transform = `translate(${x}px, ${y}px)`;
+      this.caret.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    }
+  }
+
+  updateCounterOnly(session) {
+    if (session.isTimed) {
+      const left = session.getRemainingSeconds();
+      this.liveCounter.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      this.liveCounter.style.setProperty('--progress', `${100 * left / session.config.timeLimit}%`);
+    } else {
+      this.liveCounter.style.setProperty('--progress', `${100 * session.currentWordIndex / session.words.length}%`);
+      this.liveCounter.textContent = `${session.currentWordIndex}/${session.words.length}`;
     }
   }
 
   updateLiveHud(session) {
-    if (session.config.mode === 'time') {
-      const rem = session.getRemainingSeconds();
-      this.liveCounter.textContent = `${rem}`;
-    } else {
-      this.liveCounter.textContent = `${session.currentWordIndex}/${session.words.length}`;
-    }
-
+    this.updateCounterOnly(session);
     const m = session.computeMetrics();
     this.liveWpm.textContent = session.status === 'idle' ? '—' : `${m.netWpm}`;
     this.liveAcc.textContent = session.status === 'idle' ? '—' : `${m.accuracy}%`;
-    this.contextLabel.textContent = session.meta?.title || '';
+    this.contextLabel.textContent = session.meta?.title?.replace('loksewa', '· Lok Sewa').replace('common', '· Common') || '';
+  }
+
+  ensureHelperNodes() {
+    if (this.helperNodes) return this.helperNodes;
+    this.helperContent.innerHTML = '';
+
+    const makeItem = (labelText, pillClass) => {
+      const wrap = document.createElement('span');
+      wrap.className = 'helper-item';
+      const lbl = document.createTextNode(`${labelText} `);
+      const val = document.createElement('span');
+      val.className = pillClass;
+      wrap.append(lbl, val);
+      this.helperContent.appendChild(wrap);
+      return { wrap, val };
+    };
+
+    const wordKeys = makeItem('Word keys:', 'helper-pill');
+    const nextKey = makeItem('Next key:', 'helper-pill');
+    const liveOut = makeItem('Live output:', 'helper-unicode');
+
+    this.helperNodes = { wordKeys, nextKey, liveOut };
+    return this.helperNodes;
   }
 
   renderHelperStrip(session, opts = {}) {
@@ -282,20 +382,24 @@ export class CanvasView {
     }
 
     this.helperStrip.classList.remove('hidden');
-    const parts = [];
+    const nodes = this.ensureHelperNodes();
+
+    nodes.wordKeys.wrap.style.display = showPreetiHint ? 'inline-flex' : 'none';
+    nodes.nextKey.wrap.style.display = showPreetiHint ? 'inline-flex' : 'none';
+    nodes.liveOut.wrap.style.display = showLivePreview ? 'inline-flex' : 'none';
 
     if (showPreetiHint) {
-      let keySeq = '';
-      if (session.activeLanguage === 'preeti') keySeq = word.target;
-      else if (session.activeLanguage === 'unicodeTrad') keySeq = unicodeToTradKeys(word.target, session.config.swapTradHalant);
-      else if (session.activeLanguage === 'unicodeRoman') keySeq = unicodeToRomanKeys(word.target);
+      if (this.lastHelperWordIdx !== session.currentWordIndex) {
+        let keySeq = '';
+        if (session.activeLanguage === 'preeti') keySeq = word.target;
+        else if (session.activeLanguage === 'unicodeTrad') keySeq = unicodeToTradKeys(word.target, session.config.swapTradHalant);
+        else if (session.activeLanguage === 'unicodeRoman') keySeq = unicodeToRomanKeys(word.target);
+        nodes.wordKeys.val.textContent = keySeq;
+        this.lastHelperWordIdx = session.currentWordIndex;
+      }
 
       const nextTarget = session.getNextKeyboardTarget();
-      const nextHint = nextTarget?.hintText || (nextTarget?.isBackspace ? 'Backspace' : 'Space');
-      parts.push(
-        `<span class="helper-item">Word keys: <span class="helper-pill">${escapeHtml(keySeq)}</span></span>`,
-        `<span class="helper-item">Next key: <span class="helper-pill">${escapeHtml(nextHint)}</span></span>`
-      );
+      nodes.nextKey.val.textContent = nextTarget?.hintText || (nextTarget?.isBackspace ? 'Backspace' : 'Space');
     }
 
     if (showLivePreview) {
@@ -307,12 +411,8 @@ export class CanvasView {
       } else {
         preview = word.typed || '—';
       }
-      parts.push(
-        `<span class="helper-item">Live output: <span class="helper-unicode">${escapeHtml(preview)}</span></span>`
-      );
+      nodes.liveOut.val.textContent = preview;
     }
-
-    this.helperContent.innerHTML = parts.join('');
   }
 }
 

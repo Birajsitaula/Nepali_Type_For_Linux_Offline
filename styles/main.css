@@ -57,8 +57,7 @@ button {
 }
 
 .app-shell.zen-active .zen-fade {
-  opacity: 0.06;
-  pointer-events: none;
+  opacity: 0.68;
 }
 
 /* Header */
@@ -163,26 +162,18 @@ button {
   color: var(--sub-alt-color);
 }
 
-/* Mode Bar (Monkeytype Pill) */
+/* Practice controls */
 .mode-bar-wrap {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
 }
-
-.mode-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
-  background: var(--bg-elevated);
-  padding: 5px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  max-width: 100%;
-}
+.mode-bar { display: contents; }
+.mode-bar > :first-child { grid-area: 1 / 2; justify-self: end; }
+.mode-bar > :nth-child(2) { grid-area: 1 / 1; }
+.mode-bar > :last-child { grid-area: 2 / 2; justify-self: end; color: var(--main-color); }
+.sub-bar { grid-area: 2 / 1; justify-self: start; }
 
 .mode-group {
   display: inline-flex;
@@ -369,6 +360,7 @@ button {
   padding: 10px 4px;
   cursor: text;
   user-select: none;
+  outline: none;
 }
 
 .typing-box.font-sm { --type-size: 22px; --type-lh: 38px; }
@@ -381,6 +373,7 @@ button {
   height: calc(var(--type-lh) * 3);
   overflow: hidden;
   outline: none;
+  contain: layout style;
 }
 
 .words-inner {
@@ -409,22 +402,20 @@ button {
 }
 
 .word {
-  display: inline-flex;
-  align-items: baseline;
+  display: inline-block;
   position: relative;
   color: var(--sub-color);
-  border-bottom: 2px solid transparent;
-  padding-bottom: 1px;
+  height: var(--type-lh);
+  white-space: nowrap;
 }
 
 .word.error-word {
-  border-bottom-color: rgba(202, 71, 84, 0.65);
+  box-shadow: inset 0 -2px var(--error-color);
 }
 
 .unit {
   display: inline-block;
   position: relative;
-  transition: color 60ms linear;
 }
 
 .unit.correct {
@@ -459,7 +450,8 @@ button {
   left: 0;
   pointer-events: none;
   z-index: 4;
-  transition: transform 72ms cubic-bezier(0.22, 1, 0.36, 1), width 72ms ease, height 72ms ease;
+  will-change: transform;
+  transition: transform 32ms linear;
 }
 
 .caret.style-line {
@@ -1194,4 +1186,111 @@ button {
   .keycap-primary {
     font-size: 12.5px;
   }
+}
+
+/* Typing studio */
+.app-shell { padding-block: 16px; gap: 15px; justify-content: flex-start; }
+.app-header { padding-bottom: 14px; border-bottom: 1px solid var(--border-subtle); }
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--main-color);
+  color: var(--bg-color);
+  font-size: 26px;
+  padding-top: 5px;
+}
+.brand-title { gap: 4px; }
+.brand-name { font-size: 22px; }
+.offline-pill { font-size: 9px; color: var(--success-color); }
+.offline-pill::before { content: '● '; }
+.icon-btn.active { background: var(--main-soft); color: var(--main-color); }
+.mode-bar > :nth-child(2) {
+  width: fit-content;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  padding: 4px;
+}
+.mode-bar > :nth-child(2) .active {
+  color: var(--bg-color);
+  background: var(--main-color);
+}
+.mode-btn { padding: 7px 10px; }
+.mode-btn:hover { background: var(--main-soft); }
+.sub-bar { gap: 3px; }
+.sub-bar > span { margin-right: 8px; }
+.stage { justify-content: flex-start; }
+#typingSection {
+  padding: 0 22px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+}
+.live-hud {
+  position: relative;
+  padding: 14px 0;
+  align-items: center;
+  border-bottom: 2px solid var(--border-subtle);
+}
+.live-counter { font-size: 24px; }
+.live-counter::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: var(--progress);
+  height: 2px;
+  background: var(--main-color);
+  transition: width .25s;
+}
+.live-stats-mini { font-family: var(--font-sans); gap: 24px; }
+.live-stats-mini strong { font: bold 18px var(--font-mono); margin-left: 6px; }
+.practice-tools {
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 7px 0;
+}
+.typing-actions-row { margin: 0 0 0 auto; gap: 2px; }
+.helper-strip { border: none; padding-inline: 0; }
+.keyboard-dock { padding: 14px 20px 18px; gap: 12px; }
+.kbd-header > span { color: var(--text-bright); font-weight: 600; font-size: 13px; }
+.kbd-grid { max-width: 1000px; }
+.keycap { height: clamp(42px, 5.7vh, 54px); min-width: 0; }
+.keycap-qwerty { color: var(--text-color); font-size: 11px; }
+.keycap.target-next { background: var(--main-color); }
+.keycap.target-next .keycap-primary, .keycap.target-next .keycap-shift, .keycap.target-next .keycap-qwerty { color: var(--bg-color); }
+@media (max-width: 1050px) {
+  .mode-bar-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .mode-group, .app-header, .header-actions, .kbd-header { justify-content: center; }
+  .app-header { flex-wrap: wrap; }
+  .sub-bar { width: 100%; }
+  .keycap.special .keycap-primary { font-size: 9px; }
+}
+@media (max-height: 780px) and (min-width: 1051px) {
+  .app-shell { padding-block: 10px; gap: 10px; }
+  .mode-bar-wrap { row-gap: 5px; }
+  .app-header { padding-bottom: 8px; }
+  .keyboard-dock { padding-block: 10px; gap: 8px; }
+  .live-hud { padding-block: 10px; }
+  .typing-box { padding-block: 5px; }
+}
+@media (max-width: 720px) {
+  .app-shell { padding: 12px 8px; gap: 10px; }
+  .app-header { gap: 8px; padding-bottom: 8px; }
+  .mode-btn, .icon-btn, .ghost-action { font-size: 11px; padding: 6px; }
+  .icon-btn svg, .context-label, .keycap-shift, .finger-legend { display: none; }
+  #typingSection, .keyboard-dock { padding-inline: 9px; }
+  .live-stats-mini { gap: 8px; font-size: 11px; }
+  .live-stats-mini strong { font-size: 14px; margin: 0; }
+  .live-counter { font-size: 18px; }
+  .typing-box.font-md { --type-size: 20px; --type-lh: 38px; }
+  .kbd-grid, .kbd-row { gap: 2px; }
+  .keycap { padding: 3px 0; height: 36px; border-radius: 4px; }
+  .keycap-top { justify-content: center; }
+  .keycap-qwerty { font-size: 9px; }
+  .keycap.special .keycap-primary { font-size: 7px; overflow: hidden; max-width: 100%; }
+  .select-pill { max-width: 80vw; }
 }

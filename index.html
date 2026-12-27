@@ -19,24 +19,24 @@
         <div class="brand-title">
           <div class="brand-name">
             Typesala
-            <span class="offline-pill">100% Offline</span>
+            <span class="offline-pill">Offline</span>
           </div>
-          <span class="brand-sub">Lok Sewa Skill Test • Preeti • Unicode Trad &amp; Romanized • English</span>
+          <span class="brand-sub">Lok Sewa typing studio</span>
         </div>
       </div>
 
       <nav class="header-actions" aria-label="Tools">
         <button type="button" id="toggleKbdBtn" class="icon-btn" title="Toggle On-Screen Keyboard">
-          <span>Keyboard</span>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 5h20v14H2z M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></svg> Keyboard
         </button>
         <button type="button" id="keymapBtn" class="icon-btn" title="Verified Keymap Table">
-          <span>Keymap</span>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/></svg> Keymap
         </button>
         <button type="button" id="analyticsBtn" class="icon-btn" title="Weak-Key Heatmap &amp; Analytics">
-          <span>Analytics</span>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M4 20V10m8 10V4m8 16v-6"/></svg> Analytics
         </button>
         <button type="button" id="settingsBtn" class="icon-btn" title="Settings &amp; JSON Backup">
-          <span>Settings</span>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8zM13 15h4v4h-4z"/></svg> Settings
         </button>
         <button type="button" id="paletteBtn" class="icon-btn accent-outline" title="Open Command Palette">
           <span>Commands</span>
@@ -45,7 +45,7 @@
       </nav>
     </header>
 
-    <!-- Monkeytype Mode Bar -->
+    <!-- Practice controls -->
     <section class="mode-bar-wrap zen-fade" aria-label="Test Configuration">
       <div id="modeBar" class="mode-bar"></div>
       <div id="subBar" class="sub-bar"></div>
@@ -59,11 +59,11 @@
         <div class="live-hud">
           <div style="display:flex;align-items:baseline;gap:14px;">
             <span id="liveCounter" class="live-counter">60</span>
-            <span id="contextLabel" class="context-label zen-fade"></span>
+            <span id="contextLabel" class="context-label"></span>
           </div>
           <div class="live-stats-mini">
-            <span>wpm <strong id="liveWpm">—</strong></span>
-            <span>acc <strong id="liveAcc">—</strong></span>
+            <span>Speed <strong id="liveWpm">—</strong> WPM</span>
+            <span>Accuracy <strong id="liveAcc">—</strong></span>
           </div>
         </div>
 
@@ -74,11 +74,12 @@
           </div>
         </div>
 
+        <div class="practice-tools">
         <div id="helperStrip" class="helper-strip">
           <div id="helperContent" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;"></div>
         </div>
 
-        <div class="typing-actions-row zen-fade">
+        <div class="typing-actions-row">
           <button type="button" id="restartBtn" class="ghost-action" title="Restart Test (Tab)">
             ↻ Restart <span class="kbd-chip">Tab</span>
           </button>
@@ -86,15 +87,16 @@
             ⟲ Repeat Passage <span class="kbd-chip">Shift+Tab</span>
           </button>
         </div>
+        </div>
       </div>
 
       <!-- Post-Test Result Dashboard -->
       <section id="resultsView" class="results-view hidden" aria-live="polite"></section>
 
       <!-- Collapsible Finger-Color On-Screen Keyboard -->
-      <section id="keyboardDock" class="keyboard-dock zen-fade" aria-label="On-Screen Keyboard">
+      <section id="keyboardDock" class="keyboard-dock" aria-label="On-Screen Keyboard">
         <div class="kbd-header">
-          <span>Physical US QWERTY Keyboard (No OS layout switch needed)</span>
+          <span>Keyboard guide · US QWERTY</span>
           <div id="fingerLegend" class="finger-legend"></div>
         </div>
         <div id="keyboardGrid" class="kbd-grid"></div>
@@ -110,7 +112,7 @@
         <span><span class="kbd-chip">Esc</span> / <span class="kbd-chip">Ctrl+K</span> command palette</span>
       </div>
       <div>
-        Lok Sewa Target: Nepali 20–25+ WPM • English 30–40+ WPM • 85–90%+ Acc
+        Practice goals · Nepali 20–25+ WPM • English 30–40+ WPM • 85–90%+ Acc
       </div>
     </footer>
   </div>

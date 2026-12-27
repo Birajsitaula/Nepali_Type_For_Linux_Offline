@@ -79,7 +79,7 @@ export function renderResultsView(containerEl, resultData, handlers) {
         <span class="metric-sub">${escapeHtml(subLabel)}</span>
       </div>
       <div class="metric-card benchmark-card tier-${benchmark.tier}">
-        <span class="metric-label">lok sewa benchmark</span>
+        <span class="metric-label">practice target</span>
         <span class="metric-val" style="font-size:15px;color:${benchmark.passed ? 'var(--success-color)' : 'var(--warn-color)'};">
           ${benchmark.passed ? '✓ ' : ''}${escapeHtml(benchmark.label)}
         </span>

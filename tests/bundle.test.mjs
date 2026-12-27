@@ -90,6 +90,7 @@ test('offline-bundle.js executes cleanly inside a DOM sandbox (simulating file:/
     documentElement: makeEl('html'),
     activeElement: null,
     createElement: (tag) => makeEl(tag),
+    createTextNode: (t) => ({ nodeType: 3, textContent: String(t) }),
     createDocumentFragment: () => makeEl('frag'),
     getElementById: (id) => {
       if (!els.has(id)) {
@@ -187,4 +188,35 @@ test('offline-bundle.js executes cleanly inside a DOM sandbox (simulating file:/
   }));
   assert.equal(app.session.currentWordIndex, 0);
   assert.equal(app.session.status, 'idle');
+
+  // Verify rapid 100-keystroke burst (zero throttling, O(1) incremental DOM updates)
+  const t0 = performance.now();
+  let wordsTyped = 0;
+  let totalKeys = 0;
+  while (totalKeys < 100 && app.session.words[wordsTyped]) {
+    const target = app.session.words[wordsTyped].target;
+    for (const ch of target) {
+      keydownHandlers.forEach((fn) => fn({
+        key: ch,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        preventDefault() {}
+      }));
+      totalKeys += 1;
+    }
+    keydownHandlers.forEach((fn) => fn({
+      key: ' ',
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      shiftKey: false,
+      preventDefault() {}
+    }));
+    wordsTyped += 1;
+  }
+  const elapsed = performance.now() - t0;
+  assert.equal(app.session.currentWordIndex, wordsTyped);
+  assert.ok(elapsed < 250, `Expected 100+ rapid keystrokes to process fast, took ${elapsed.toFixed(1)}ms`);
 });

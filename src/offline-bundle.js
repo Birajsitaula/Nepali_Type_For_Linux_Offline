@@ -2383,6 +2383,10 @@
         if (volume !== undefined) this.volume = Math.max(0, Math.min(1, Number(volume)));
       }
 
+      warmUp() {
+        this.ensureContext();
+      }
+
       ensureContext() {
         if (typeof window === 'undefined') return null;
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -2394,7 +2398,7 @@
           this.ctx.resume().catch(() => {});
         }
         if (!this.noiseBuffer && this.ctx) {
-          const length = Math.floor(this.ctx.sampleRate * 0.06);
+          const length = Math.floor(this.ctx.sampleRate * 0.04);
           const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
           const data = buffer.getChannelData(0);
           for (let i = 0; i < length; i += 1) {
@@ -2558,8 +2562,8 @@
       lessonId: 'home-row',
       bridgeId: 'bridge-short-i',
       bridgeLayout: 'preeti',
-      englishVariant: '200',
-      nepaliVariant: 'common',
+      englishVariant: 'loksewa',
+      nepaliVariant: 'loksewa',
       caretStyle: 'line',      // 'line' | 'block' | 'underline'
       fontSize: 'md',          // 'sm' | 'md' | 'lg' | 'xl'
       soundProfile: 'thock',   // 'thock' | 'click' | 'typewriter' | 'off'
@@ -2827,7 +2831,7 @@
       { value: 15, label: '15s' },
       { value: 30, label: '30s' },
       { value: 60, label: '60s' },
-      { value: 300, label: '300s (5m Lok Sewa)' }
+      { value: 300, label: '5 min' }
     ];
 
     const WORD_COUNT_OPTIONS = [10, 25, 50, 100];
@@ -2896,6 +2900,16 @@
         return {
           words: pickRandomWords(practiceWords, count),
           meta: { title: 'Missed Words Drill', isPracticeMissed: true }
+        };
+      }
+
+      if (mode === 'mock') {
+        const passages = language === 'english' ? ENGLISH_PASSAGES : NEPALI_PASSAGES;
+        const first = Math.floor(Math.random() * passages.length);
+        const ordered = [...passages.slice(first), ...passages.slice(0, first)];
+        return {
+          words: ordered.flatMap(p => p.text.trim().split(/\s+/)),
+          meta: { title: 'Lok Sewa mock test' }
         };
       }
 
@@ -2987,7 +3001,7 @@
       if (netWpm >= eliteWpm && accuracy >= 92) {
         return {
           tier: 'distinction',
-          label: 'Lok Sewa Top Merit',
+          label: 'Excellent performance',
           targetSummary: isEnglish ? 'Target: 30–40+ WPM @ 85–90%+' : 'Target: 20–25+ WPM @ 85–90%+',
           passed: true
         };
@@ -2995,7 +3009,7 @@
       if (netWpm >= strongWpm && accuracy >= 88) {
         return {
           tier: 'strong',
-          label: 'Lok Sewa Exam Ready',
+          label: 'Strong performance',
           targetSummary: isEnglish ? 'Target: 30–40+ WPM @ 85–90%+' : 'Target: 20–25+ WPM @ 85–90%+',
           passed: true
         };
@@ -3003,7 +3017,7 @@
       if (netWpm >= minWpm && accuracy >= 85) {
         return {
           tier: 'pass',
-          label: 'Lok Sewa Pass Standard',
+          label: 'Practice goal reached',
           targetSummary: isEnglish ? 'Target: 30–40+ WPM @ 85–90%+' : 'Target: 20–25+ WPM @ 85–90%+',
           passed: true
         };
@@ -3042,6 +3056,9 @@
           ...config
         };
 
+        if (this.config.mode === 'mock') this.config.timeLimit = 300;
+        this.isTimed = ['time', 'mock'].includes(this.config.mode);
+
         // In bridge mode, the active keymap is `bridgeLayout` ('preeti' | 'unicodeTrad')
         this.activeLanguage =
           this.config.mode === 'bridge'
@@ -3056,6 +3073,10 @@
         this.sourceWords = [...generated.words];
         this.words = generated.words.map((w) => createWordEntry(w, this.activeLanguage));
 
+        // Cycle the same passage order if a fast typist exhausts the set.
+        this.passageCycle = this.config.mode === 'mock' || (this.isTimed &&
+          (this.activeLanguage === 'english' ? this.config.englishVariant === 'passage' : this.config.nepaliVariant === 'passages'))
+          ? [...this.sourceWords] : null;
         this.currentWordIndex = 0;
         this.romanComposer = new RomanizedComposer();
 
@@ -3084,20 +3105,26 @@
       }
 
       getRemainingSeconds(nowMs = Date.now()) {
-        if (this.config.mode !== 'time') return null;
+        if (!this.isTimed) return null;
         if (!this.startTimeMs) return this.config.timeLimit;
         const elapsedSec = Math.floor((nowMs - this.startTimeMs) / 1000);
         return Math.max(0, this.config.timeLimit - elapsedSec);
       }
 
+      finishIfExpired(nowMs = Date.now()) {
+        if (this.status !== 'running' || this.getRemainingSeconds(nowMs) !== 0) return false;
+        this.finish(this.startTimeMs + this.config.timeLimit * 1000);
+        return true;
+      }
+
       ensureTimeBuffer() {
-        if (this.config.mode !== 'time') return;
+        if (!this.isTimed) return;
         if (this.currentWordIndex > this.words.length - 45) {
           const prev = this.words[this.words.length - 1]?.displayUnicode || '';
           const pool = this.activeLanguage === 'english'
             ? getEnglishWordPool(this.config.englishVariant === 'passage' ? '200' : this.config.englishVariant)
             : (this.config.nepaliVariant === 'loksewa' ? NEPALI_LOKSEWA_TERMS : NEPALI_COMMON_WORDS);
-          const more = pickRandomWords(pool, 60, prev);
+          const more = this.passageCycle || pickRandomWords(pool, 60, prev);
           for (const w of more) {
             this.sourceWords.push(w);
             this.words.push(createWordEntry(w, this.activeLanguage));
@@ -3209,7 +3236,7 @@
 
         // Auto-finish on last word when fully and accurately typed (Monkeytype behavior for finite tests)
         const isLastWord = this.currentWordIndex === this.words.length - 1;
-        if (this.config.mode !== 'time' && isLastWord && word.isCorrect) {
+        if (!this.isTimed && isLastWord && word.isCorrect) {
           word.completed = true;
           this.finish(nowMs);
           return { changed: true, isHit, isComposing, finished: true };
@@ -3497,8 +3524,8 @@
   };
 
   __modules['ui/canvasView.js'] = function (__exports, __require) {
-    // 3-line rolling typing canvas renderer, smooth caret positioning,
-    // Devanagari Akshara-level coloring, and live composition/keystroke helper strip.
+    // 3-line rolling typing canvas renderer with O(1) incremental per-word DOM updates,
+    // cached layout metrics, smooth caret positioning, and live helper strip.
 
     const { preetiToUnicode } = __require('keymaps/preeti.js');
     const { unicodeToTradKeys } = __require('keymaps/unicodeTrad.js');
@@ -3517,64 +3544,130 @@
         this.helperStrip = elements.helperStrip;
         this.helperContent = elements.helperContent;
         this.bridgePanel = elements.bridgePanel;
-        this.lineOffsetPx = 0;
+
+        this.wordEls = [];
+        this.lineOffsetPx = -1;
+        this.cachedLineHeight = 46;
+        this.lastFontSize = null;
+        this.lastCaretStyle = null;
+        this.lastHelperWordIdx = -1;
+        this.helperNodes = null;
+      }
+
+      measureLineHeight() {
+        const val = parseFloat(getComputedStyle(this.typingBox).getPropertyValue('--type-lh'));
+        if (val > 0) this.cachedLineHeight = val;
+        return this.cachedLineHeight;
       }
 
       applyPreferences({ fontSize, caretStyle, activeLanguage, usePreetiTtf }) {
-        this.typingBox.className = `typing-box font-${fontSize || 'md'}`;
-        this.caret.className = `caret style-${caretStyle || 'line'}`;
+        const nextSize = fontSize || 'md';
+        if (this.lastFontSize !== nextSize) {
+          this.typingBox.className = `typing-box font-${nextSize}`;
+          this.lastFontSize = nextSize;
+          this.measureLineHeight();
+        }
+
+        const nextCaret = caretStyle || 'line';
+        if (this.lastCaretStyle !== nextCaret) {
+          const isIdle = this.caret.classList.contains('idle');
+          const isHidden = this.caret.classList.contains('hidden');
+          this.caret.className = `caret style-${nextCaret}${isIdle ? ' idle' : ''}${isHidden ? ' hidden' : ''}`;
+          this.lastCaretStyle = nextCaret;
+        }
 
         const isNepali = activeLanguage !== 'english';
         this.inner.classList.toggle('lang-nepali', isNepali);
         this.inner.classList.toggle('lang-preeti-ttf', activeLanguage === 'preeti' && Boolean(usePreetiTtf));
       }
 
+      // Full word list build (called once on session start / font-mode change)
       renderWords(session, opts = {}) {
-        const { usePreetiTtf = false } = opts;
-        const isPreetiTtf = session.activeLanguage === 'preeti' && usePreetiTtf;
         const frag = document.createDocumentFragment();
+        this.wordEls = [];
+        this.lineOffsetPx = -1;
+        this.lastHelperWordIdx = -1;
 
         session.words.forEach((word, wIdx) => {
           const wordEl = document.createElement('div');
           wordEl.className = 'word';
           wordEl.dataset.wordIndex = String(wIdx);
-          if (word.completed && !word.isCorrect) {
-            wordEl.classList.add('error-word');
-          }
-
-          if (session.activeLanguage === 'english' || isPreetiTtf) {
-            this.renderLinearWord(wordEl, word, wIdx === session.currentWordIndex);
-          } else if (session.activeLanguage === 'preeti') {
-            this.renderAksharaPreetiWord(wordEl, word, wIdx === session.currentWordIndex);
-          } else {
-            this.renderAksharaUnicodeWord(wordEl, word, session, wIdx === session.currentWordIndex);
-          }
-
+          this.populateWordElement(wordEl, word, session, wIdx === session.currentWordIndex, opts);
+          this.wordEls.push(wordEl);
           frag.appendChild(wordEl);
         });
 
         this.inner.replaceChildren(frag);
+        this.measureLineHeight();
         this.updateScrollAndCaret(session, opts);
         this.renderHelperStrip(session, opts);
       }
 
-      renderLinearWord(wordEl, word, isCurrent) {
+      // Incremental O(1) update: only updates changed word(s) + appends any buffered time-mode words
+      syncWordChanges(session, indicesToUpdate, opts = {}) {
+        if (session.words.length > this.wordEls.length) {
+          const frag = document.createDocumentFragment();
+          for (let wIdx = this.wordEls.length; wIdx < session.words.length; wIdx += 1) {
+            const wordEl = document.createElement('div');
+            wordEl.className = 'word';
+            wordEl.dataset.wordIndex = String(wIdx);
+            this.populateWordElement(wordEl, session.words[wIdx], session, wIdx === session.currentWordIndex, opts);
+            this.wordEls.push(wordEl);
+            frag.appendChild(wordEl);
+          }
+          this.inner.appendChild(frag);
+        }
+
+        const seen = new Set();
+        for (const wIdx of indicesToUpdate) {
+          if (wIdx == null || wIdx < 0 || wIdx >= this.wordEls.length || seen.has(wIdx)) continue;
+          seen.add(wIdx);
+          const wordEl = this.wordEls[wIdx];
+          const word = session.words[wIdx];
+          this.populateWordElement(wordEl, word, session, wIdx === session.currentWordIndex, opts);
+        }
+
+        this.updateScrollAndCaret(session, opts);
+        this.renderHelperStrip(session, opts);
+      }
+
+      populateWordElement(wordEl, word, session, isCurrent, opts = {}) {
+        const isPreetiTtf = session.activeLanguage === 'preeti' && Boolean(opts.usePreetiTtf);
+        wordEl.classList.toggle('error-word', Boolean(word.completed && !word.isCorrect));
+
+        const frag = document.createDocumentFragment();
+        if (session.activeLanguage === 'english' || isPreetiTtf) {
+          this.fillLinearWord(frag, word, isCurrent);
+        } else if (session.activeLanguage === 'preeti') {
+          this.fillAksharaPreetiWord(frag, word, isCurrent);
+        } else {
+          this.fillAksharaUnicodeWord(frag, word, session, isCurrent);
+        }
+        wordEl.replaceChildren(frag);
+      }
+
+      fillLinearWord(frag, word, isCurrent) {
         const tArr = Array.from(word.target);
         const uArr = Array.from(word.typed);
+        let firstSpan = null;
 
         tArr.forEach((ch, idx) => {
           const span = document.createElement('span');
           span.className = 'unit';
           span.textContent = ch;
+          if (!firstSpan) firstSpan = span;
+
           if (idx < uArr.length) {
             span.classList.add(uArr[idx] === ch ? 'correct' : 'incorrect');
-            if (idx === uArr.length - 1 && isCurrent) span.dataset.caretAnchor = 'after';
+            if (idx === uArr.length - 1 && isCurrent && uArr.length <= tArr.length) {
+              span.dataset.caretAnchor = 'after';
+            }
           } else if (idx === uArr.length && isCurrent) {
             span.dataset.caretAnchor = 'before';
           } else if (word.completed && idx >= uArr.length) {
             span.classList.add('missed');
           }
-          wordEl.appendChild(span);
+          frag.appendChild(span);
         });
 
         if (uArr.length > tArr.length) {
@@ -3583,24 +3676,26 @@
             extra.className = 'unit extra';
             extra.textContent = uArr[i];
             if (isCurrent && i === uArr.length - 1) extra.dataset.caretAnchor = 'after';
-            wordEl.appendChild(extra);
+            frag.appendChild(extra);
           }
         }
 
-        if (isCurrent && uArr.length === 0 && wordEl.firstChild) {
-          wordEl.firstChild.dataset.caretAnchor = 'before';
+        if (isCurrent && uArr.length === 0 && firstSpan) {
+          firstSpan.dataset.caretAnchor = 'before';
         }
       }
 
-      renderAksharaPreetiWord(wordEl, word, isCurrent) {
+      fillAksharaPreetiWord(frag, word, isCurrent) {
         const typed = word.typed || '';
         const segments = word.segments;
         let caretPlaced = false;
+        let firstSpan = null;
 
         segments.forEach((seg, sIdx) => {
           const span = document.createElement('span');
           span.className = 'unit';
           span.textContent = seg.unicode;
+          if (!firstSpan) firstSpan = span;
 
           if (typed.length >= seg.end) {
             const slice = typed.slice(seg.start, seg.end);
@@ -3626,7 +3721,7 @@
             }
           }
 
-          wordEl.appendChild(span);
+          frag.appendChild(span);
         });
 
         if (typed.length > word.target.length) {
@@ -3635,18 +3730,19 @@
           extraSpan.className = 'unit extra';
           extraSpan.textContent = preetiToUnicode(extraRaw) || extraRaw;
           if (isCurrent) extraSpan.dataset.caretAnchor = 'after';
-          wordEl.appendChild(extraSpan);
+          frag.appendChild(extraSpan);
         }
 
-        if (isCurrent && !caretPlaced && wordEl.firstChild) {
-          wordEl.firstChild.dataset.caretAnchor = 'before';
+        if (isCurrent && !caretPlaced && firstSpan) {
+          firstSpan.dataset.caretAnchor = 'before';
         }
       }
 
-      renderAksharaUnicodeWord(wordEl, word, session, isCurrent) {
+      fillAksharaUnicodeWord(frag, word, session, isCurrent) {
         const typed = word.typed || '';
         const segments = word.segments;
         let caretPlaced = false;
+        let firstSpan = null;
         const isComposingRoman =
           isCurrent &&
           session.activeLanguage === 'unicodeRoman' &&
@@ -3656,6 +3752,7 @@
           const span = document.createElement('span');
           span.className = 'unit';
           span.textContent = seg.unicode;
+          if (!firstSpan) firstSpan = span;
 
           if (typed.length >= seg.end) {
             const slice = typed.slice(seg.start, seg.end);
@@ -3691,7 +3788,7 @@
             }
           }
 
-          wordEl.appendChild(span);
+          frag.appendChild(span);
         });
 
         if (typed.length > word.target.length && !isComposingRoman) {
@@ -3699,27 +3796,29 @@
           extraSpan.className = 'unit extra';
           extraSpan.textContent = typed.slice(word.target.length);
           if (isCurrent) extraSpan.dataset.caretAnchor = 'after';
-          wordEl.appendChild(extraSpan);
+          frag.appendChild(extraSpan);
         }
 
-        if (isCurrent && !caretPlaced && wordEl.firstChild) {
-          wordEl.firstChild.dataset.caretAnchor = 'before';
+        if (isCurrent && !caretPlaced && firstSpan) {
+          firstSpan.dataset.caretAnchor = 'before';
         }
       }
 
       updateScrollAndCaret(session, opts = {}) {
-        const activeWordEl = this.inner.querySelector(`.word[data-word-index="${session.currentWordIndex}"]`);
+        const activeWordEl = this.wordEls[session.currentWordIndex];
         if (!activeWordEl) return;
 
-        const lineHeight = parseFloat(getComputedStyle(this.typingBox).getPropertyValue('--type-lh')) || 46;
+        const lineHeight = this.cachedLineHeight || 46;
         const wordTop = activeWordEl.offsetTop;
         const currentLine = Math.round(wordTop / lineHeight);
         const targetScrollLines = Math.max(0, currentLine - 1);
         const offset = targetScrollLines * lineHeight;
-        this.lineOffsetPx = offset;
-        this.inner.style.transform = `translateY(-${offset}px)`;
 
-        // Position caret accurately against anchored unit
+        if (offset !== this.lineOffsetPx) {
+          this.lineOffsetPx = offset;
+          this.inner.style.transform = `translateY(-${offset}px)`;
+        }
+
         const anchor =
           activeWordEl.querySelector('[data-caret-anchor]') ||
           activeWordEl.firstElementChild ||
@@ -3739,7 +3838,7 @@
           x += Math.min(unitWidth * 0.45, 10);
         }
 
-        const y = activeWordEl.offsetTop - offset + Math.max(4, (lineHeight - unitHeight) / 2);
+        const y = wordTop - offset + Math.max(4, (lineHeight - unitHeight) / 2);
 
         this.caret.classList.remove('hidden');
         this.caret.classList.toggle('idle', session.status === 'idle');
@@ -3747,29 +3846,57 @@
         if (caretStyle === 'block') {
           this.caret.style.width = `${Math.max(12, anchorMode === 'after' ? 12 : unitWidth)}px`;
           this.caret.style.height = `${Math.max(24, unitHeight)}px`;
-          this.caret.style.transform = `translate(${x}px, ${y}px)`;
+          this.caret.style.transform = `translate3d(${x}px, ${y}px, 0)`;
         } else if (caretStyle === 'underline') {
           this.caret.style.width = `${Math.max(12, anchorMode === 'after' ? 12 : unitWidth)}px`;
-          this.caret.style.transform = `translate(${x}px, ${y + unitHeight - 2}px)`;
+          this.caret.style.transform = `translate3d(${x}px, ${y + unitHeight - 2}px, 0)`;
         } else {
           this.caret.style.width = '2.5px';
           this.caret.style.height = `${Math.max(22, unitHeight)}px`;
-          this.caret.style.transform = `translate(${x}px, ${y}px)`;
+          this.caret.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        }
+      }
+
+      updateCounterOnly(session) {
+        if (session.isTimed) {
+          const left = session.getRemainingSeconds();
+          this.liveCounter.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+          this.liveCounter.style.setProperty('--progress', `${100 * left / session.config.timeLimit}%`);
+        } else {
+          this.liveCounter.style.setProperty('--progress', `${100 * session.currentWordIndex / session.words.length}%`);
+          this.liveCounter.textContent = `${session.currentWordIndex}/${session.words.length}`;
         }
       }
 
       updateLiveHud(session) {
-        if (session.config.mode === 'time') {
-          const rem = session.getRemainingSeconds();
-          this.liveCounter.textContent = `${rem}`;
-        } else {
-          this.liveCounter.textContent = `${session.currentWordIndex}/${session.words.length}`;
-        }
-
+        this.updateCounterOnly(session);
         const m = session.computeMetrics();
         this.liveWpm.textContent = session.status === 'idle' ? '—' : `${m.netWpm}`;
         this.liveAcc.textContent = session.status === 'idle' ? '—' : `${m.accuracy}%`;
-        this.contextLabel.textContent = session.meta?.title || '';
+        this.contextLabel.textContent = session.meta?.title?.replace('loksewa', '· Lok Sewa').replace('common', '· Common') || '';
+      }
+
+      ensureHelperNodes() {
+        if (this.helperNodes) return this.helperNodes;
+        this.helperContent.innerHTML = '';
+
+        const makeItem = (labelText, pillClass) => {
+          const wrap = document.createElement('span');
+          wrap.className = 'helper-item';
+          const lbl = document.createTextNode(`${labelText} `);
+          const val = document.createElement('span');
+          val.className = pillClass;
+          wrap.append(lbl, val);
+          this.helperContent.appendChild(wrap);
+          return { wrap, val };
+        };
+
+        const wordKeys = makeItem('Word keys:', 'helper-pill');
+        const nextKey = makeItem('Next key:', 'helper-pill');
+        const liveOut = makeItem('Live output:', 'helper-unicode');
+
+        this.helperNodes = { wordKeys, nextKey, liveOut };
+        return this.helperNodes;
       }
 
       renderHelperStrip(session, opts = {}) {
@@ -3781,20 +3908,24 @@
         }
 
         this.helperStrip.classList.remove('hidden');
-        const parts = [];
+        const nodes = this.ensureHelperNodes();
+
+        nodes.wordKeys.wrap.style.display = showPreetiHint ? 'inline-flex' : 'none';
+        nodes.nextKey.wrap.style.display = showPreetiHint ? 'inline-flex' : 'none';
+        nodes.liveOut.wrap.style.display = showLivePreview ? 'inline-flex' : 'none';
 
         if (showPreetiHint) {
-          let keySeq = '';
-          if (session.activeLanguage === 'preeti') keySeq = word.target;
-          else if (session.activeLanguage === 'unicodeTrad') keySeq = unicodeToTradKeys(word.target, session.config.swapTradHalant);
-          else if (session.activeLanguage === 'unicodeRoman') keySeq = unicodeToRomanKeys(word.target);
+          if (this.lastHelperWordIdx !== session.currentWordIndex) {
+            let keySeq = '';
+            if (session.activeLanguage === 'preeti') keySeq = word.target;
+            else if (session.activeLanguage === 'unicodeTrad') keySeq = unicodeToTradKeys(word.target, session.config.swapTradHalant);
+            else if (session.activeLanguage === 'unicodeRoman') keySeq = unicodeToRomanKeys(word.target);
+            nodes.wordKeys.val.textContent = keySeq;
+            this.lastHelperWordIdx = session.currentWordIndex;
+          }
 
           const nextTarget = session.getNextKeyboardTarget();
-          const nextHint = nextTarget?.hintText || (nextTarget?.isBackspace ? 'Backspace' : 'Space');
-          parts.push(
-            `<span class="helper-item">Word keys: <span class="helper-pill">${escapeHtml(keySeq)}</span></span>`,
-            `<span class="helper-item">Next key: <span class="helper-pill">${escapeHtml(nextHint)}</span></span>`
-          );
+          nodes.nextKey.val.textContent = nextTarget?.hintText || (nextTarget?.isBackspace ? 'Backspace' : 'Space');
         }
 
         if (showLivePreview) {
@@ -3806,12 +3937,8 @@
           } else {
             preview = word.typed || '—';
           }
-          parts.push(
-            `<span class="helper-item">Live output: <span class="helper-unicode">${escapeHtml(preview)}</span></span>`
-          );
+          nodes.liveOut.val.textContent = preview;
         }
-
-        this.helperContent.innerHTML = parts.join('');
       }
     }
 
@@ -3843,6 +3970,7 @@
         this.legendEl = legendEl;
         this.gridEl = gridEl;
         this.keyEls = new Map();
+        this.lastTargetSig = '';
         this.renderLegend();
       }
 
@@ -3907,9 +4035,15 @@
         }
 
         this.gridEl.replaceChildren(frag);
+        this.lastTargetSig = '';
       }
 
       highlightTarget(target) {
+        const nextKeys = [target?.code, target?.shift ? target?.shiftSide : null, target?.alt ? 'AltLeft' : null].filter(Boolean);
+        const nextSig = nextKeys.join('|');
+        if (this.lastTargetSig === nextSig) return;
+        this.lastTargetSig = nextSig;
+
         for (const el of this.keyEls.values()) {
           el.classList.remove('target-next', 'target-mod');
         }
@@ -4297,7 +4431,7 @@
             <span class="metric-sub">${escapeHtml(subLabel)}</span>
           </div>
           <div class="metric-card benchmark-card tier-${benchmark.tier}">
-            <span class="metric-label">lok sewa benchmark</span>
+            <span class="metric-label">practice target</span>
             <span class="metric-val" style="font-size:15px;color:${benchmark.passed ? 'var(--success-color)' : 'var(--warn-color)'};">
               ${benchmark.passed ? '✓ ' : ''}${escapeHtml(benchmark.label)}
             </span>
@@ -4841,6 +4975,7 @@
         this.lastRecordedSecond = 0;
         this.zenIdleTimer = null;
         this.lastMousePos = { x: -1, y: -1 };
+        this.lastBridgeStateSig = '';
         this.lastPracticeWords = null;
         this.bridgeCycleAlternating = false;
 
@@ -4965,11 +5100,12 @@
       renderModeBar() {
         const s = this.storage.getSettings();
         const modes = [
-          { id: 'time', label: 'time' },
-          { id: 'words', label: 'words' },
-          { id: 'lessons', label: 'lessons' },
-          { id: 'bridge', label: 'preeti ↔ unicode' },
-          { id: 'custom', label: 'custom' }
+          { id: 'time', label: 'Timed practice' },
+          { id: 'mock', label: 'Mock test' },
+          { id: 'words', label: 'Words' },
+          { id: 'lessons', label: 'Lessons' },
+          { id: 'bridge', label: 'Bridge' },
+          { id: 'custom', label: 'Custom' }
         ];
 
         let subOptionsHtml = '';
@@ -4977,6 +5113,8 @@
           subOptionsHtml = TIME_OPTIONS.map(
             (t) => `<button type="button" class="mode-btn${s.timeLimit === t.value ? ' active' : ''}" data-time="${t.value}">${t.label}</button>`
           ).join('');
+        } else if (s.mode === 'mock') {
+          subOptionsHtml = '<strong>5 min</strong>';
         } else if (s.mode === 'words') {
           subOptionsHtml = WORD_COUNT_OPTIONS.map(
             (w) => `<button type="button" class="mode-btn${s.wordCount === w ? ' active' : ''}" data-words="${w}">${w}</button>`
@@ -4999,13 +5137,11 @@
 
         this.dom.modeBar.innerHTML = `
           <div class="mode-group" role="group" aria-label="Typing layout">
-            ${LANGUAGES.map((l) => `<button type="button" class="mode-btn${s.language === l.id ? ' active' : ''}" data-lang="${l.id}">${escapeHtml(l.label)}</button>`).join('')}
+            ${LANGUAGES.map((l) => `<button type="button" class="mode-btn${s.language === l.id ? ' active' : ''}" data-lang="${l.id}">${escapeHtml(l.label.replace(' (Remington)', '').replace(/[()]/g, ''))}</button>`).join('')}
           </div>
-          <div class="mode-sep"></div>
           <div class="mode-group" role="group" aria-label="Test mode">
             ${modes.map((m) => `<button type="button" class="mode-btn${s.mode === m.id ? ' active' : ''}" data-mode="${m.id}">${escapeHtml(m.label)}</button>`).join('')}
           </div>
-          <div class="mode-sep"></div>
           <div class="mode-group" role="group" aria-label="Sub-mode options">
             ${subOptionsHtml}
           </div>
@@ -5018,23 +5154,25 @@
               { id: '200', label: 'English 200' },
               { id: '1000', label: 'English 1000' },
               { id: 'loksewa', label: 'Lok Sewa IT / Office' },
-              { id: 'passage', label: 'Official Passages' }
+              { id: 'passage', label: 'Office passages' }
             ];
             this.dom.subBar.innerHTML = `
-              <span>Vocabulary:</span>
+              <span>Practice set</span>
               ${opts.map((o) => `<button type="button" class="mode-btn${s.englishVariant === o.id ? ' active' : ''}" data-en-var="${o.id}">${o.label}</button>`).join('')}
             `;
           } else {
             const opts = [
               { id: 'common', label: 'Common Nepali' },
               { id: 'loksewa', label: 'Lok Sewa IT / Admin' },
-              { id: 'passages', label: 'Constitution & Office Passages' }
+              { id: 'passages', label: 'Office passages' }
             ];
             this.dom.subBar.innerHTML = `
-              <span>Corpus:</span>
+              <span>Practice set</span>
               ${opts.map((o) => `<button type="button" class="mode-btn${s.nepaliVariant === o.id ? ' active' : ''}" data-ne-var="${o.id}">${o.label}</button>`).join('')}
             `;
           }
+        } else if (s.mode === 'mock') {
+          this.dom.subBar.textContent = 'Office passages · Key hints off · Start typing to begin';
         } else if (s.mode === 'lessons') {
           const lesson = GUIDED_LESSONS.find((l) => l.id === s.lessonId) || GUIDED_LESSONS[0];
           this.dom.subBar.innerHTML = `<span>${escapeHtml(lesson.nepaliTitle)} • ${escapeHtml(lesson.description)}</span>`;
@@ -5047,13 +5185,15 @@
         // Wire mode bar events
         this.dom.modeBar.querySelectorAll('[data-lang]').forEach((b) => {
           b.addEventListener('click', () => {
-            this.lastPracticeWords = null;
+            this.lastBridgeStateSig = '';
+        this.lastPracticeWords = null;
             this.updateSetting({ language: b.dataset.lang }, true);
           });
         });
         this.dom.modeBar.querySelectorAll('[data-mode]').forEach((b) => {
           b.addEventListener('click', () => {
-            this.lastPracticeWords = null;
+            this.lastBridgeStateSig = '';
+        this.lastPracticeWords = null;
             const m = b.dataset.mode;
             if (m === 'custom' && !this.storage.getSettings().customText) {
               this.updateSetting({ mode: 'custom' }, true);
@@ -5071,11 +5211,17 @@
         });
         const lessonSel = this.dom.modeBar.querySelector('#lessonSelect');
         if (lessonSel) {
-          lessonSel.addEventListener('change', () => this.updateSetting({ lessonId: lessonSel.value }, true));
+          lessonSel.addEventListener('change', () => {
+            lessonSel.blur();
+            this.updateSetting({ lessonId: lessonSel.value }, true);
+          });
         }
         const bridgeSel = this.dom.modeBar.querySelector('#bridgeSelect');
         if (bridgeSel) {
-          bridgeSel.addEventListener('change', () => this.updateSetting({ bridgeId: bridgeSel.value }, true));
+          bridgeSel.addEventListener('change', () => {
+            bridgeSel.blur();
+            this.updateSetting({ bridgeId: bridgeSel.value }, true);
+          });
         }
         const editCustom = this.dom.modeBar.querySelector('#editCustomBtn');
         if (editCustom) {
@@ -5101,9 +5247,13 @@
           ...s,
           ...opts
         };
+        if (opts.practiceWords || opts.exactMeta?.isPracticeMissed) {
+          sessionConfig.mode = 'drill';
+        }
 
         if (!opts.practiceWords && !opts.exactWords) {
-          this.lastPracticeWords = null;
+          this.lastBridgeStateSig = '';
+        this.lastPracticeWords = null;
         }
 
         this.session = new TypingSession(sessionConfig);
@@ -5112,11 +5262,12 @@
         this.dom.typingSection.classList.remove('hidden');
         this.keyboard.setVisible(Boolean(s.showKeyboard));
 
-        this.refreshCanvasAndKeyboard(true);
+        this.lastBridgeStateSig = '';
+        this.refreshCanvasAndKeyboard(true, true);
         this.focusTypingStage();
       }
 
-      refreshCanvasAndKeyboard(rebuildLayout = false) {
+      refreshCanvasAndKeyboard(rebuildLayout = false, fullRender = true, touchedWords = null) {
         if (!this.session) return;
         const s = this.storage.getSettings();
         const usePreetiTtf = this.shouldUsePreetiTtf();
@@ -5132,30 +5283,46 @@
           this.keyboard.renderLayout(this.session.activeLanguage, s.swapTradHalant);
         }
 
-        this.canvas.renderWords(this.session, {
+        const mock = this.session.config.mode === 'mock';
+        const renderOpts = {
           caretStyle: s.caretStyle,
           usePreetiTtf,
-          showPreetiHint: s.showPreetiHint,
+          showPreetiHint: !mock && s.showPreetiHint,
           showLivePreview: s.showLivePreview
-        });
-        this.canvas.updateLiveHud(this.session);
+        };
+
+        if (fullRender) {
+          this.canvas.renderWords(this.session, renderOpts);
+          this.canvas.updateLiveHud(this.session);
+        } else {
+          this.canvas.syncWordChanges(this.session, touchedWords || [this.session.currentWordIndex], renderOpts);
+          this.canvas.updateCounterOnly(this.session);
+        }
+
         this.renderBridgePanel();
-        this.keyboard.highlightTarget(this.session.getNextKeyboardTarget());
+        this.keyboard.highlightTarget(mock ? null : this.session.getNextKeyboardTarget());
       }
 
       renderBridgePanel() {
         const s = this.storage.getSettings();
         if (this.session.config.mode !== 'bridge') {
-          this.dom.bridgePanel.classList.add('hidden');
+          if (this.lastBridgeStateSig !== 'hidden') {
+            this.dom.bridgePanel.classList.add('hidden');
+            this.lastBridgeStateSig = 'hidden';
+          }
           return;
         }
-        this.dom.bridgePanel.classList.remove('hidden');
-        const drill = this.session.meta?.drill || BRIDGE_DRILLS[0];
         const word = this.session.getCurrentWord();
         const uni = word ? word.displayUnicode : '';
+        const activeLayout = this.session.activeLanguage;
+        const sig = `${this.session.config.bridgeId}|${this.session.currentWordIndex}|${activeLayout}|${this.bridgeCycleAlternating}|${s.swapTradHalant}`;
+        if (this.lastBridgeStateSig === sig) return;
+        this.lastBridgeStateSig = sig;
+
+        this.dom.bridgePanel.classList.remove('hidden');
+        const drill = this.session.meta?.drill || BRIDGE_DRILLS[0];
         const preetiKeys = uni ? unicodeToPreeti(uni) : '';
         const tradKeys = uni ? unicodeToTradKeys(uni, s.swapTradHalant) : '';
-        const activeLayout = this.session.activeLanguage;
 
         this.dom.bridgePanel.innerHTML = `
           <div class="bridge-top">
@@ -5209,20 +5376,16 @@
             return;
           }
           const now = Date.now();
+          if (this.session.finishIfExpired(now)) {
+            this.completeSession();
+            return;
+          }
           const elapsedSec = Math.floor(this.session.getElapsedMs(now) / 1000);
           if (elapsedSec > this.lastRecordedSecond) {
             this.lastRecordedSecond = elapsedSec;
             this.session.recordSecondSample(elapsedSec, now);
           }
 
-          if (this.session.config.mode === 'time') {
-            const rem = this.session.getRemainingSeconds(now);
-            if (rem <= 0) {
-              this.session.finish(now);
-              this.completeSession();
-              return;
-            }
-          }
           this.canvas.updateLiveHud(this.session);
         }, 200);
       }
@@ -5256,7 +5419,7 @@
         const metrics = this.session.computeMetrics();
 
         const subKey =
-          this.session.config.mode === 'time' ? String(this.session.config.timeLimit)
+          this.session.isTimed ? String(this.session.config.timeLimit)
           : this.session.config.mode === 'words' ? String(this.session.config.wordCount)
           : this.session.config.mode === 'lessons' ? this.session.config.lessonId
           : this.session.config.mode === 'bridge' ? this.session.config.bridgeId
@@ -5318,6 +5481,10 @@
             active: s.language === l.id,
             run: () => this.updateSetting({ language: l.id }, true)
           })),
+          {
+            group: 'Time', label: 'Lok Sewa mock test · 5 min', keywords: 'exam mock',
+            active: s.mode === 'mock', run: () => this.updateSetting({ mode: 'mock' }, true)
+          },
           ...TIME_OPTIONS.map((t) => ({
             group: 'Time',
             label: `Time Test → ${t.label}`,
@@ -5509,12 +5676,15 @@
       }
 
       focusTypingStage() {
-        if (this.dom.hiddenInput) {
-          this.dom.hiddenInput.focus({ preventScroll: true });
+        if (this.dom.typingBox) {
+          this.dom.typingBox.focus({ preventScroll: true });
         }
       }
 
       bindEvents() {
+        // Pre-warm audio context on first interaction so first keystroke never stalls
+        document.addEventListener('pointerdown', () => soundEngine.warmUp(), { once: true, passive: true });
+
         // Global shortcuts & typing capture
         document.addEventListener('keydown', (e) => {
           if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -5572,6 +5742,13 @@
             return;
           }
 
+          // A throttled interval may not have fired yet when the tab regains focus.
+          if (this.session.finishIfExpired()) {
+            e.preventDefault();
+            this.completeSession();
+            return;
+          }
+
           // Ignore pure modifier keys
           if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'NumLock'].includes(e.key)) {
             return;
@@ -5579,17 +5756,19 @@
 
           if (e.key === 'Backspace') {
             e.preventDefault();
+            const prevIdx = this.session.currentWordIndex;
             const changed = e.ctrlKey ? this.session.deleteWord() : this.session.backspace();
             if (changed) {
               soundEngine.playKey('backspace');
               this.enterZenMode();
-              this.refreshCanvasAndKeyboard();
+              this.refreshCanvasAndKeyboard(false, false, [prevIdx, this.session.currentWordIndex]);
             }
             return;
           }
 
           if (e.key === ' ') {
             e.preventDefault();
+            const prevIdx = this.session.currentWordIndex;
             const res = this.session.commitSpace(Date.now());
             if (res.advanced) {
               soundEngine.playKey('space');
@@ -5597,7 +5776,8 @@
               if (res.finished) {
                 this.completeSession();
               } else {
-                this.refreshCanvasAndKeyboard();
+                this.refreshCanvasAndKeyboard(false, false, [prevIdx, this.session.currentWordIndex]);
+                this.canvas.updateLiveHud(this.session);
               }
             }
             return;
@@ -5631,7 +5811,7 @@
             if (result.finished) {
               this.completeSession();
             } else {
-              this.refreshCanvasAndKeyboard();
+              this.refreshCanvasAndKeyboard(false, false, [this.session.currentWordIndex]);
             }
           }
         });
@@ -5662,6 +5842,7 @@
         this.dom.toggleKbdBtn.addEventListener('click', () => {
           const s = this.storage.getSettings();
           this.updateSetting({ showKeyboard: !s.showKeyboard });
+          this.focusTypingStage();
         });
 
         this.dom.keymapBtn.addEventListener('click', () => {

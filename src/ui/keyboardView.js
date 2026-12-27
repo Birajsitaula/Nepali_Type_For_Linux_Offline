@@ -12,6 +12,7 @@ export class KeyboardView {
     this.legendEl = legendEl;
     this.gridEl = gridEl;
     this.keyEls = new Map();
+    this.lastTargetSig = '';
     this.renderLegend();
   }
 
@@ -76,9 +77,15 @@ export class KeyboardView {
     }
 
     this.gridEl.replaceChildren(frag);
+    this.lastTargetSig = '';
   }
 
   highlightTarget(target) {
+    const nextKeys = [target?.code, target?.shift ? target?.shiftSide : null, target?.alt ? 'AltLeft' : null].filter(Boolean);
+    const nextSig = nextKeys.join('|');
+    if (this.lastTargetSig === nextSig) return;
+    this.lastTargetSig = nextSig;
+
     for (const el of this.keyEls.values()) {
       el.classList.remove('target-next', 'target-mod');
     }

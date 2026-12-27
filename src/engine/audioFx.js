@@ -21,6 +21,10 @@ class SoundEngine {
     if (volume !== undefined) this.volume = Math.max(0, Math.min(1, Number(volume)));
   }
 
+  warmUp() {
+    this.ensureContext();
+  }
+
   ensureContext() {
     if (typeof window === 'undefined') return null;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -32,7 +36,7 @@ class SoundEngine {
       this.ctx.resume().catch(() => {});
     }
     if (!this.noiseBuffer && this.ctx) {
-      const length = Math.floor(this.ctx.sampleRate * 0.06);
+      const length = Math.floor(this.ctx.sampleRate * 0.04);
       const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
       const data = buffer.getChannelData(0);
       for (let i = 0; i < length; i += 1) {
