@@ -1,0 +1,134 @@
+/* Optional local Preeti font support (works when user drops PREETI.TTF in fonts/) */
+@font-face {
+  font-family: 'PreetiLocal';
+  src:
+    url('../fonts/PREETI.TTF') format('truetype'),
+    url('../fonts/Preeti.ttf') format('truetype'),
+    url('../fonts/preeti.ttf') format('truetype');
+  font-display: swap;
+}
+
+:root {
+  --font-mono: 'Adwaita Mono', 'JetBrains Mono', 'Fira Code', 'Liberation Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-sans: 'Noto Sans', 'Cantarell', system-ui, -apple-system, sans-serif;
+  --font-devanagari: 'Noto Sans Devanagari', 'Noto Serif Devanagari', 'Lohit Devanagari', sans-serif;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --transition-fast: 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-zen: 300ms ease;
+
+  /* Finger color tokens (subtle translucent tints for dark themes) */
+  --f-l-pinky: #f472b6;
+  --f-l-ring: #fb923c;
+  --f-l-middle: #facc15;
+  --f-l-index: #4ade80;
+  --f-thumb: #94a3b8;
+  --f-r-index: #22d3ee;
+  --f-r-middle: #60a5fa;
+  --f-r-ring: #a78bfa;
+  --f-r-pinky: #f472b6;
+}
+
+/* 1. Serika Dark (Default Monkeytype Signature) */
+[data-theme="serika-dark"] {
+  --bg-color: #323437;
+  --bg-elevated: #2c2e31;
+  --bg-panel: #27292c;
+  --bg-key: #2c2e31;
+  --bg-key-hover: #393c40;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --main-color: #e2b714;
+  --main-soft: rgba(226, 183, 20, 0.14);
+  --caret-color: #e2b714;
+  --sub-color: #646669;
+  --sub-alt-color: #93969b;
+  --text-color: #d1d0c5;
+  --text-bright: #f2f1e8;
+  --correct-color: #d1d0c5;
+  --error-color: #ca4754;
+  --error-extra-color: #7e2a33;
+  --success-color: #4ade80;
+  --warn-color: #f59e0b;
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.52);
+}
+
+/* 2. Midnight Neon */
+[data-theme="midnight-neon"] {
+  --bg-color: #0b0f19;
+  --bg-elevated: #121827;
+  --bg-panel: #0f1422;
+  --bg-key: #161e31;
+  --bg-key-hover: #1e2942;
+  --border-subtle: rgba(56, 189, 248, 0.14);
+  --main-color: #22d3ee;
+  --main-soft: rgba(34, 211, 238, 0.14);
+  --caret-color: #22d3ee;
+  --sub-color: #55647d;
+  --sub-alt-color: #8b9bb4;
+  --text-color: #e2e8f0;
+  --text-bright: #f8fafc;
+  --correct-color: #e2e8f0;
+  --error-color: #fb7185;
+  --error-extra-color: #be123c;
+  --success-color: #34d399;
+  --warn-color: #fbbf24;
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.72);
+}
+
+/* 3. Nord Slate */
+[data-theme="nord-slate"] {
+  --bg-color: #2e3440;
+  --bg-elevated: #3b4252;
+  --bg-panel: #272c36;
+  --bg-key: #3b4252;
+  --bg-key-hover: #434c5e;
+  --border-subtle: rgba(216, 222, 233, 0.1);
+  --main-color: #88c0d0;
+  --main-soft: rgba(136, 192, 208, 0.16);
+  --caret-color: #88c0d0;
+  --sub-color: #6b768c;
+  --sub-alt-color: #9aa5b8;
+  --text-color: #eceff4;
+  --text-bright: #ffffff;
+  --correct-color: #eceff4;
+  --error-color: #bf616a;
+  --error-extra-color: #8c3d45;
+  --success-color: #a3be8c;
+  --warn-color: #ebcb8b;
+  --shadow-modal: 0 24px 64px rgba(15, 19, 25, 0.56);
+}
+
+/* 4. Clean Paper Light */
+[data-theme="clean-paper-light"] {
+  --bg-color: #f5f3ee;
+  --bg-elevated: #eae6dd;
+  --bg-panel: #e3ded4;
+  --bg-key: #ffffff;
+  --bg-key-hover: #f0ece3;
+  --border-subtle: rgba(20, 24, 31, 0.11);
+  --main-color: #d97706;
+  --main-soft: rgba(217, 119, 6, 0.14);
+  --caret-color: #d97706;
+  --sub-color: #9499a3;
+  --sub-alt-color: #5e6470;
+  --text-color: #1f242d;
+  --text-bright: #0f131a;
+  --correct-color: #1f242d;
+  --error-color: #dc2626;
+  --error-extra-color: #991b1b;
+  --success-color: #16a34a;
+  --warn-color: #d97706;
+  --shadow-modal: 0 24px 64px rgba(30, 35, 45, 0.18);
+
+  --f-l-pinky: #db2777;
+  --f-l-ring: #ea580c;
+  --f-l-middle: #ca8a04;
+  --f-l-index: #16a34a;
+  --f-thumb: #64748b;
+  --f-r-index: #0891b2;
+  --f-r-middle: #2563eb;
+  --f-r-ring: #7c3aed;
+  --f-r-pinky: #db2777;
+}

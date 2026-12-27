@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="serika-dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Typesala — Preeti, Nepali Unicode &amp; English Lok Sewa Typing Studio</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/typesala.svg" />
+  <link rel="stylesheet" href="./styles/themes.css" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <input id="hiddenInput" class="sr-only-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Typing focus target" />
+
+  <div id="appShell" class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header zen-fade">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">ट</div>
+        <div class="brand-title">
+          <div class="brand-name">
+            Typesala
+            <span class="offline-pill">100% Offline</span>
+          </div>
+          <span class="brand-sub">Lok Sewa Skill Test • Preeti • Unicode Trad &amp; Romanized • English</span>
+        </div>
+      </div>
+
+      <nav class="header-actions" aria-label="Tools">
+        <button type="button" id="toggleKbdBtn" class="icon-btn" title="Toggle On-Screen Keyboard">
+          <span>Keyboard</span>
+        </button>
+        <button type="button" id="keymapBtn" class="icon-btn" title="Verified Keymap Table">
+          <span>Keymap</span>
+        </button>
+        <button type="button" id="analyticsBtn" class="icon-btn" title="Weak-Key Heatmap &amp; Analytics">
+          <span>Analytics</span>
+        </button>
+        <button type="button" id="settingsBtn" class="icon-btn" title="Settings &amp; JSON Backup">
+          <span>Settings</span>
+        </button>
+        <button type="button" id="paletteBtn" class="icon-btn accent-outline" title="Open Command Palette">
+          <span>Commands</span>
+          <span class="kbd-chip">Esc</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Monkeytype Mode Bar -->
+    <section class="mode-bar-wrap zen-fade" aria-label="Test Configuration">
+      <div id="modeBar" class="mode-bar"></div>
+      <div id="subBar" class="sub-bar"></div>
+    </section>
+
+    <!-- Center Typing Stage -->
+    <main class="stage">
+      <div id="typingSection">
+        <div id="bridgePanel" class="bridge-panel hidden"></div>
+
+        <div class="live-hud">
+          <div style="display:flex;align-items:baseline;gap:14px;">
+            <span id="liveCounter" class="live-counter">60</span>
+            <span id="contextLabel" class="context-label zen-fade"></span>
+          </div>
+          <div class="live-stats-mini">
+            <span>wpm <strong id="liveWpm">—</strong></span>
+            <span>acc <strong id="liveAcc">—</strong></span>
+          </div>
+        </div>
+
+        <div id="typingBox" class="typing-box font-md" tabindex="0">
+          <div id="wordsViewport" class="words-viewport">
+            <div id="caret" class="caret style-line idle"></div>
+            <div id="wordsInner" class="words-inner"></div>
+          </div>
+        </div>
+
+        <div id="helperStrip" class="helper-strip">
+          <div id="helperContent" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;"></div>
+        </div>
+
+        <div class="typing-actions-row zen-fade">
+          <button type="button" id="restartBtn" class="ghost-action" title="Restart Test (Tab)">
+            ↻ Restart <span class="kbd-chip">Tab</span>
+          </button>
+          <button type="button" id="repeatBtn" class="ghost-action" title="Repeat Exact Passage (Shift+Tab)">
+            ⟲ Repeat Passage <span class="kbd-chip">Shift+Tab</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Post-Test Result Dashboard -->
+      <section id="resultsView" class="results-view hidden" aria-live="polite"></section>
+
+      <!-- Collapsible Finger-Color On-Screen Keyboard -->
+      <section id="keyboardDock" class="keyboard-dock zen-fade" aria-label="On-Screen Keyboard">
+        <div class="kbd-header">
+          <span>Physical US QWERTY Keyboard (No OS layout switch needed)</span>
+          <div id="fingerLegend" class="finger-legend"></div>
+        </div>
+        <div id="keyboardGrid" class="kbd-grid"></div>
+      </section>
+    </main>
+
+    <!-- Footer Shortcuts -->
+    <footer class="footer-bar zen-fade">
+      <div class="shortcut-list">
+        <span><span class="kbd-chip">Tab</span> / <span class="kbd-chip">Tab+Enter</span> restart</span>
+        <span><span class="kbd-chip">Shift+Tab</span> repeat passage</span>
+        <span><span class="kbd-chip">Ctrl+Backspace</span> delete word</span>
+        <span><span class="kbd-chip">Esc</span> / <span class="kbd-chip">Ctrl+K</span> command palette</span>
+      </div>
+      <div>
+        Lok Sewa Target: Nepali 20–25+ WPM • English 30–40+ WPM • 85–90%+ Acc
+      </div>
+    </footer>
+  </div>
+
+  <!-- Fuzzy Command Palette -->
+  <div id="paletteBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="palette-box">
+      <div class="palette-input-wrap">
+        <span style="color:var(--main-color);font-weight:700;">⌘</span>
+        <input id="paletteInput" class="palette-input" type="text" placeholder="Type a theme, layout, duration, lesson, or action..." autocomplete="off" />
+        <span class="kbd-chip">Esc</span>
+      </div>
+      <div id="paletteList" class="palette-list"></div>
+    </div>
+  </div>
+
+  <!-- Generic Modal -->
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modalTitle" class="modal-title">Modal</h3>
+        <button type="button" id="modalCloseBtn" class="icon-btn">✕ Close <span class="kbd-chip">Esc</span></button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Load native ES Modules on HTTP(S), or deterministic offline bundle on file:// -->
+  <script>
+    (function () {
+      var s = document.createElement('script');
+      if (window.location.protocol === 'file:') {
+        s.src = './src/offline-bundle.js';
+      } else {
+        s.type = 'module';
+        s.src = './src/main.js';
+      }
+      document.body.appendChild(s);
+    })();
+  </script>
+</body>
+</html>

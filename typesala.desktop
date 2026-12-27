@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Typesala
+GenericName=Nepali & English Typing Studio
+Comment=100% offline Monkeytype-style typing studio for Preeti, Nepali Unicode & English (Lok Sewa)
+Exec="/opt/typesala/launch.sh"
+Icon=/opt/typesala/assets/typesala.svg
+Terminal=false
+Categories=Education;
+Keywords=typing;nepali;preeti;unicode;loksewa;monkeytype;
+StartupNotify=true
+StartupWMClass=Typesala
